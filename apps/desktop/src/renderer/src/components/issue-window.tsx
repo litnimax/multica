@@ -14,6 +14,7 @@ import { Button } from "@multica/ui/components/ui/button";
 import { MulticaIcon } from "@multica/ui/components/common/multica-icon";
 import { ModalRegistry } from "@multica/views/modals/registry";
 import { WorkspacePresencePrefetch } from "@multica/views/layout";
+import { WorkspaceLockGate } from "@multica/views/workspace/lock";
 import { VoiceWorkspaceWords } from "@multica/views/voice";
 import { DragStrip, WindowTitleBarProvider } from "@multica/views/platform";
 import { useT } from "@multica/views/i18n";
@@ -87,15 +88,17 @@ function IssueWindowRoute() {
   return (
     <WorkspaceSlugProvider slug={workspaceSlug}>
       <IssueWindowNavigationProvider>
-        <DocumentTitleSync />
-        <WorkspacePresencePrefetch />
-        <VoiceWorkspaceWords />
-        <IssueWindowFrame pageOwnsTitleBar>
-          <Suspense fallback={null}>
-            <IssueDetailPage onDelete={() => window.desktopAPI.closeWindow()} />
-          </Suspense>
-        </IssueWindowFrame>
-        <ModalRegistry />
+        <WorkspaceLockGate workspace={workspace} detached>
+          <DocumentTitleSync />
+          <WorkspacePresencePrefetch />
+          <VoiceWorkspaceWords />
+          <IssueWindowFrame pageOwnsTitleBar>
+            <Suspense fallback={null}>
+              <IssueDetailPage onDelete={() => window.desktopAPI.closeWindow()} />
+            </Suspense>
+          </IssueWindowFrame>
+          <ModalRegistry />
+        </WorkspaceLockGate>
       </IssueWindowNavigationProvider>
     </WorkspaceSlugProvider>
   );

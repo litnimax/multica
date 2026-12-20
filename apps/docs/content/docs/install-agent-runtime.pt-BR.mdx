@@ -88,6 +88,8 @@ Algumas ferramentas precisam de configuração adicional além do login:
 <Accordions type="multiple">
 <Accordion title="Amp" id="amp">
 
+O Multica adiciona `--no-archive-after-execute` às novas threads para que as próximas tarefas possam retomá-las. Ele pede ao Amp que execute chamadas `Task` independentes em paralelo com `mode: "wait"` e aguarde os resultados antes de responder. O fim da execução pode cancelar tarefas em segundo plano.
+
 Instale a versão mais recente da [Amp CLI](https://ampcode.com/docs/cli) na máquina do daemon. O Amp oferece suporte a macOS, Linux e Windows via WSL; execute o daemon dentro do WSL ao usar Windows. Defina um token de acesso do Amp em `AMP_API_KEY` no ambiente do daemon ou do agente, seguindo a configuração oficial não interativa. Login interativo e sessões de login salvas por si só não são suportados por este adaptador. Não coloque credenciais em prompts ou argumentos personalizados.
 
 Após a descoberta, selecione o runtime Amp ao criar um agente e atribua uma tarefa. `MULTICA_AMP_PATH` sobrescreve o executável. Deixe o campo de modelo vazio para o padrão do Amp ou informe um **modo** do Amp como `high`; `MULTICA_AMP_MODEL` define o padrão do daemon. O Amp gerencia os modelos subjacentes. `MULTICA_AMP_ARGS` e os argumentos personalizados do agente aceitam `--settings-file`, `--features`, `--fast`, `--plugin-ready-timeout <seconds>`, `--timings`, `--visibility`, `--label` e `--no-archive-after-execute`.

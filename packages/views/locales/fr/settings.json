@@ -2403,6 +2403,27 @@
       "show_more": "Afficher plus"
     }
   },
+  "workspace_lock": {
+    "title": "Verrouillage de l’écran de l’espace de travail",
+    "shared": "Mot de passe partagé",
+    "scope": "Tous les membres de cet espace de travail utilisent le même mot de passe. Il verrouille uniquement l’interface web et de bureau, sans chiffrer les données.",
+    "enable": "Activer le verrouillage",
+    "edit": "Modifier le verrouillage",
+    "disable": "Désactiver le verrouillage",
+    "current": "Mot de passe de verrouillage actuel",
+    "password": "Nouveau mot de passe de verrouillage",
+    "confirm": "Confirmer le nouveau mot de passe",
+    "length": "Utilisez 4 à 72 octets en UTF-8.",
+    "keep": "Laissez les deux champs du nouveau mot de passe vides pour conserver le mot de passe actuel.",
+    "idle": "Verrouiller après une période d’inactivité",
+    "minutes": "{{value}} min",
+    "never": "Jamais",
+    "custom": "Sur mesure (1 à 1440 min)",
+    "switch": "Verrouiller lors du changement d’espace de travail",
+    "mismatch": "Les nouveaux mots de passe ne correspondent pas.",
+    "incorrect": "Le mot de passe de verrouillage actuel est incorrect.",
+    "throttled": "Trop de tentatives. Réessayez plus tard."
+  },
   "private_projects": {
     "title": "Projets privés",
     "description": "Seuls les membres d’un projet privé peuvent l’ouvrir. En tant que propriétaire de l’espace de travail, vous voyez qui fait partie de chacun et pouvez vous y ajouter quand vous devez intervenir.",

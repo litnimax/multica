@@ -101,18 +101,19 @@ func normalizeIssuePrefix(raw string) (string, bool) {
 const issuePrefixFormatError = "issue prefix must be 1-10 uppercase letters or digits"
 
 type WorkspaceResponse struct {
-	ID          string  `json:"id"`
-	Name        string  `json:"name"`
-	Slug        string  `json:"slug"`
-	Description *string `json:"description"`
-	Context     *string `json:"context"`
-	Settings    any     `json:"settings"`
-	Repos       any     `json:"repos"`
-	IssuePrefix string  `json:"issue_prefix"`
-	AvatarURL   *string `json:"avatar_url"`
-	CreatedAt   string  `json:"created_at"`
-	UpdatedAt   string  `json:"updated_at"`
-	PinnedAt    *string `json:"pinned_at,omitempty"`
+	ID          string                 `json:"id"`
+	Name        string                 `json:"name"`
+	Slug        string                 `json:"slug"`
+	Description *string                `json:"description"`
+	Context     *string                `json:"context"`
+	Settings    any                    `json:"settings"`
+	Repos       any                    `json:"repos"`
+	IssuePrefix string                 `json:"issue_prefix"`
+	AvatarURL   *string                `json:"avatar_url"`
+	CreatedAt   string                 `json:"created_at"`
+	UpdatedAt   string                 `json:"updated_at"`
+	PinnedAt    *string                `json:"pinned_at,omitempty"`
+	Lock        *WorkspaceLockResponse `json:"lock"`
 }
 
 func (h *Handler) workspaceToResponse(w db.Workspace) WorkspaceResponse {
@@ -228,6 +229,7 @@ func (h *Handler) ListWorkspaces(w http.ResponseWriter, r *http.Request) {
 			IssueCounter: ws.IssueCounter, AvatarUrl: ws.AvatarUrl,
 			AttributionFailClosed: ws.AttributionFailClosed,
 		}, ws.Role)
+		item.Lock = workspaceLockResponse(ws.LockVersion, ws.IdleTimeoutMinutes.Int32, ws.LockOnSwitch.Bool)
 		if ws.PinnedAt.Valid {
 			pinnedAt := timestampToString(ws.PinnedAt)
 			item.PinnedAt = &pinnedAt
@@ -290,7 +292,10 @@ func (h *Handler) GetWorkspace(w http.ResponseWriter, r *http.Request) {
 		writeError(w, http.StatusNotFound, "workspace not found")
 		return
 	}
-	writeJSON(w, http.StatusOK, h.workspaceResponseFor(ws, member.Role))
+	resp := h.workspaceResponseFor(ws, member.Role)
+	if h.attachWorkspaceLock(w, r, ws.ID, &resp) {
+		writeJSON(w, http.StatusOK, resp)
+	}
 }
 
 type CreateWorkspaceRequest struct {
@@ -603,7 +608,11 @@ func (h *Handler) UpdateWorkspace(w http.ResponseWriter, r *http.Request) {
 
 	slog.Info("workspace updated", append(logger.RequestAttrs(r), "workspace_id", id)...)
 	userID := requestUserID(r)
-	h.publish(protocol.EventWorkspaceUpdated, uuidToString(ws.ID), "member", userID, map[string]any{"workspace": h.workspaceToResponse(ws)})
+	resp := h.workspaceToResponse(ws)
+	if !h.attachWorkspaceLock(w, r, ws.ID, &resp) {
+		return
+	}
+	h.publish(protocol.EventWorkspaceUpdated, uuidToString(ws.ID), "member", userID, map[string]any{"workspace": resp})
 	// A rename changes what daemons display; a settings edit changes how they
 	// behave — the GitHub master switch and the Co-authored-by toggle are read
 	// from this JSONB. Daemons cache settings and have no other way to learn
@@ -618,7 +627,7 @@ func (h *Handler) UpdateWorkspace(w http.ResponseWriter, r *http.Request) {
 		}
 	}
 
-	writeJSON(w, http.StatusOK, h.workspaceToResponse(ws))
+	writeJSON(w, http.StatusOK, resp)
 }
 
 func (h *Handler) ListMembers(w http.ResponseWriter, r *http.Request) {

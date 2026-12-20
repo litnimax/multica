@@ -34,6 +34,7 @@ export {
 export {
   projectResourceKeys,
   projectResourcesOptions,
+  useSaveRepositoryToken,
   useCreateProjectResource,
   useUpdateProjectResource,
   useDeleteProjectResource,

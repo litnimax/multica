@@ -20,13 +20,16 @@ import (
 // completes the run; an assistant end_turn can precede background subagents.
 type ampBackend struct{ cfg Config }
 
+const ampTaskGuidance = `Multica ends this run when you reply. For Task subagents, use mode: "wait" instead of "async" and collect their results before your final answer. Launch independent Task calls in the same turn to run them in parallel.`
+
 var ampBlockedArgs = map[string]blockedArgMode{
 	"-x": blockedOptionalValue, "--execute": blockedOptionalValue,
 	"-ox": blockedStandalone, "--orb-execute": blockedStandalone,
 	"--executor": blockedWithValue, "--runner-dir": blockedWithValue,
 	"--stream-json": blockedStandalone, "--stream-json-thinking": blockedStandalone,
-	"--stream-json-input": blockedStandalone,
-	"-m":                  blockedWithValue, "--mode": blockedWithValue,
+	"--stream-json-input":        blockedStandalone,
+	"--no-archive-after-execute": blockedStandalone,
+	"-m":                         blockedWithValue, "--mode": blockedWithValue,
 	"--mcp-config": blockedWithValue,
 	"--no-tui":     blockedStandalone, "--": blockedStandalone,
 }
@@ -37,7 +40,6 @@ var ampNativeArgs = map[string]bool{
 	"--settings-file": true, "--features": true, "--fast": false,
 	"--plugin-ready-timeout": true, "--timings": false,
 	"--visibility": true, "--label": true, "-l": true,
-	"--no-archive-after-execute": false,
 }
 
 func normalizeAmpArgs(args []string) []string {
@@ -62,6 +64,9 @@ func buildAmpArgs(opts ExecOptions, logger *slog.Logger) ([]string, error) {
 		args = append(args, "threads", "continue", opts.ResumeSessionID)
 	}
 	args = append(args, "--execute", "--stream-json", "--executor", "local")
+	if opts.ResumeSessionID == "" {
+		args = append(args, "--no-archive-after-execute")
+	}
 	if opts.Model != "" {
 		args = append(args, "--mode", opts.Model)
 	}
@@ -108,6 +113,7 @@ func (b *ampBackend) Execute(ctx context.Context, prompt string, opts ExecOption
 	if opts.SystemPrompt != "" {
 		prompt = opts.SystemPrompt + "\n\n" + prompt
 	}
+	prompt = ampTaskGuidance + "\n\n" + prompt
 	args, err := buildAmpArgs(opts, b.cfg.Logger)
 	if err != nil {
 		return nil, err

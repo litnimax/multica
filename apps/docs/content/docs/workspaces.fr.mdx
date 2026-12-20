@@ -38,6 +38,16 @@ Le créateur devient automatiquement `owner`.
 Après un changement de préfixe des tâches, chaque tâche passe immédiatement au nouveau numéro (`MUL-5` devient `NEW-5`), mais les anciens numéros figurant dans les PR, les noms de branches et l'historique des discussions ne sont pas mis à jour.
 </Callout>
 
+## Verrouiller un espace de travail
+
+Sur le Web et dans l'application de bureau, le verrouillage masque l'espace de travail à l'écran ainsi que le contenu des notifications système. Il ne chiffre pas les données et ne limite pas l'accès via l'API, l'application mobile, les agents ou les anciens clients.
+
+Seul un `owner` peut définir un mot de passe dans **Paramètres → Espace de travail → Général**. Tous les membres, invités compris, partagent le même mot de passe (4 à 72 octets en UTF-8). Pour le modifier ou désactiver le verrouillage, il faut saisir le mot de passe actuel. En cas d'oubli, un `owner` peut sélectionner **Mot de passe oublié ?** sur l'écran de verrouillage et saisir le code reçu par e-mail. Le mot de passe est alors supprimé pour tout le monde.
+
+- Par défaut, l'espace se verrouille après 15 minutes d'inactivité et lorsque vous changez d'espace de travail. Réglez le délai entre 1 et 1440 minutes ou saisissez `0` pour désactiver le verrouillage pour inactivité.
+- Après un rechargement ou dans une nouvelle fenêtre, l'espace est toujours verrouillé. Déverrouillez chaque fenêtre séparément.
+- Dans le menu de l'espace de travail, sélectionnez **Verrouiller l'espace de travail** pour le verrouiller immédiatement dans toutes les fenêtres de même origine.
+
 ## Changer d'espace de travail et le quitter
 
 Un même compte peut rejoindre plusieurs espaces de travail. Changer d'espace de travail change seulement ce que vous consultez ; les données ne bougent pas.

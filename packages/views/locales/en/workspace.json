@@ -1,4 +1,22 @@
 {
+  "lock": {
+    "title": "Workspace locked",
+    "password": "Workspace password",
+    "unlock": "Unlock",
+    "wrong": "Incorrect password or code",
+    "failed": "Could not verify. Try again.",
+    "limited": "Too many attempts. Try again later.",
+    "switchWorkspace": "Switch workspace",
+    "lockNow": "Lock workspace",
+    "forgot": "Forgot password?",
+    "sendCode": "Email me a code",
+    "code": "Email verification code",
+    "reset": "Disable workspace lock",
+    "recoveryHint": "Verify your email to remove the password for everyone.",
+    "back": "Back",
+    "signOut": "Sign out",
+    "sent": "Check your email for a verification code."
+  },
   "create_form": {
     "name_label": "Workspace name",
     "name_placeholder": "My Workspace",

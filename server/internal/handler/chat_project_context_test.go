@@ -5,9 +5,11 @@ import (
 	"encoding/json"
 	"net/http"
 	"net/http/httptest"
+	"strings"
 	"testing"
 
 	"github.com/google/uuid"
+	"github.com/multica-ai/multica/server/pkg/protocol"
 )
 
 func createChatProjectTestProject(t *testing.T, workspaceID, title, description string) string {
@@ -295,11 +297,16 @@ func TestClaimTaskByRuntime_ChatProjectContext(t *testing.T) {
 	)
 	const projectRepoURL = "https://github.com/example/chat-project-repo"
 	const projectRepoRef = "release/chat-context"
+	const pat = "project-only-test-credential"
+	sealed, err := withVCSBox(t).Seal([]byte(pat))
+	if err != nil {
+		t.Fatal(err)
+	}
 	if _, err := testPool.Exec(ctx, `
 		INSERT INTO project_resource (
-			project_id, workspace_id, resource_type, resource_ref, label, position
-		) VALUES ($1, $2, 'github_repo', $3::jsonb, 'Chat repository', 0)
-	`, projectID, testWorkspaceID, `{"url":"`+projectRepoURL+`","ref":"`+projectRepoRef+`"}`); err != nil {
+			project_id, workspace_id, resource_type, resource_ref, label, position, access_token_encrypted
+		) VALUES ($1, $2, 'github_repo', $3::jsonb, 'Chat repository', 0, $4)
+	`, projectID, testWorkspaceID, `{"url":"`+projectRepoURL+`","ref":"`+projectRepoRef+`"}`, sealed); err != nil {
 		t.Fatalf("create project resource: %v", err)
 	}
 
@@ -333,13 +340,18 @@ func TestClaimTaskByRuntime_ChatProjectContext(t *testing.T) {
 		nil,
 	)
 	req = withURLParam(req, "runtimeId", runtimeID)
+	req.Header.Set("X-Client-Capabilities", protocol.DaemonCapabilityProjectRepoTokensV1)
 	testHandler.ClaimTaskByRuntime(w, req)
 	if w.Code != http.StatusOK {
 		t.Fatalf("ClaimTaskByRuntime: expected 200, got %d: %s", w.Code, w.Body.String())
 	}
 
+	if strings.Count(w.Body.String(), pat) != 1 {
+		t.Fatal("credential should appear only in the daemon token map")
+	}
 	var response struct {
 		Task *struct {
+			ProjectRepoTokens  map[string]string     `json:"project_repo_tokens"`
 			ID                 string                `json:"id"`
 			ProjectID          string                `json:"project_id"`
 			ProjectTitle       string                `json:"project_title"`
@@ -356,6 +368,9 @@ func TestClaimTaskByRuntime_ChatProjectContext(t *testing.T) {
 	}
 	if response.Task.ProjectID != projectID {
 		t.Fatalf("project_id = %q, want %q", response.Task.ProjectID, projectID)
+	}
+	if len(response.Task.ProjectRepoTokens) != 1 || response.Task.ProjectRepoTokens[projectRepoURL] != pat {
+		t.Fatal("claim did not bind the credential to the project repository")
 	}
 	if response.Task.ProjectTitle != "Chat claim project" {
 		t.Fatalf("project_title = %q", response.Task.ProjectTitle)

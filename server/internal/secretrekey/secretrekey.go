@@ -109,6 +109,7 @@ var Targets = []Target{
 	{KeyEnv: "MULTICA_APPS_SECRET_KEY", Table: "remote_app_connection", KeyColumns: []string{"id"}, Column: "refresh_token", Encoding: Raw},
 
 	// VCS and cloud agents
+	{KeyEnv: "MULTICA_VCS_SECRET_KEY", Table: "project_resource", KeyColumns: []string{"id"}, Column: "access_token_encrypted", Encoding: Raw},
 	{KeyEnv: "MULTICA_VCS_SECRET_KEY", Table: "vcs_connection", KeyColumns: []string{"id"}, Column: "access_token_encrypted", Encoding: Base64},
 	{KeyEnv: "MULTICA_VCS_SECRET_KEY", Table: "vcs_connection", KeyColumns: []string{"id"}, Column: "webhook_secret_encrypted", Encoding: Base64},
 	{KeyEnv: "MULTICA_VCS_SECRET_KEY", Table: "cloud_agent_connection", KeyColumns: []string{"workspace_id", "provider"}, Column: "config_encrypted", Encoding: Base64},

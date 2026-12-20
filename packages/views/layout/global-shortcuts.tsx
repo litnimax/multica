@@ -32,6 +32,7 @@ import { handleWorkspaceUndoKeyDown } from "../common/workspace-undo";
 import { useAppShell } from "./app-shell-context";
 import { openCreateIssueForPath } from "./global-actions";
 import { useNavigation } from "../navigation";
+import { useScreenLocked } from "../workspace/lock";
 
 const GLOBAL_ACTIONS: readonly ShortcutActionId[] = [
   "openSearch",
@@ -94,6 +95,7 @@ export const SHORTCUT_SEQUENCE_TIMEOUT_MS = 1500;
 
 /** Executes configurable product-level shortcuts inside the dashboard shell. */
 export function GlobalShortcuts() {
+  const locked = useScreenLocked();
   const { toggleSidebar } = useSidebar();
   const toggleNav = useAppShell()?.toggleNav ?? toggleSidebar;
   const navigation = useNavigation();
@@ -113,6 +115,7 @@ export function GlobalShortcuts() {
   useShortcutStore((state) => state.overrides);
 
   useEffect(() => {
+    if (locked) return;
     const destinationsOf = () => {
       const { workspacePaths: p } = depsRef.current;
       const chatPath = p.chat();
@@ -278,7 +281,7 @@ export function GlobalShortcuts() {
       window.removeEventListener("keydown", handleSequenceKey, true);
       document.removeEventListener("keydown", handleKeyDown);
     };
-  }, []);
+  }, [locked]);
 
   const hudClassName =
     "pointer-events-none fixed right-4 bottom-11 z-50 inline-flex select-none items-center gap-1.5 rounded-full bg-surface-raised px-2.5 py-1.5 text-caption text-muted-foreground shadow-menu ring-1 ring-floating-border";

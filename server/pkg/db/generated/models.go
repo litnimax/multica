@@ -1941,15 +1941,16 @@ type ProjectMember struct {
 }
 
 type ProjectResource struct {
-	ID           pgtype.UUID        `json:"id"`
-	ProjectID    pgtype.UUID        `json:"project_id"`
-	WorkspaceID  pgtype.UUID        `json:"workspace_id"`
-	ResourceType string             `json:"resource_type"`
-	ResourceRef  []byte             `json:"resource_ref"`
-	Label        pgtype.Text        `json:"label"`
-	Position     int32              `json:"position"`
-	CreatedAt    pgtype.Timestamptz `json:"created_at"`
-	CreatedBy    pgtype.UUID        `json:"created_by"`
+	ID                   pgtype.UUID        `json:"id"`
+	ProjectID            pgtype.UUID        `json:"project_id"`
+	WorkspaceID          pgtype.UUID        `json:"workspace_id"`
+	ResourceType         string             `json:"resource_type"`
+	ResourceRef          []byte             `json:"resource_ref"`
+	Label                pgtype.Text        `json:"label"`
+	Position             int32              `json:"position"`
+	CreatedAt            pgtype.Timestamptz `json:"created_at"`
+	CreatedBy            pgtype.UUID        `json:"created_by"`
+	AccessTokenEncrypted []byte             `json:"access_token_encrypted"`
 }
 
 type ProjectSubscriber struct {
@@ -2554,6 +2555,16 @@ type WorkspaceObjectPurge struct {
 	Attempts       int32              `json:"attempts"`
 	LastError      pgtype.Text        `json:"last_error"`
 	CreatedAt      pgtype.Timestamptz `json:"created_at"`
+}
+
+type WorkspaceScreenLock struct {
+	WorkspaceID        pgtype.UUID        `json:"workspace_id"`
+	Version            pgtype.UUID        `json:"version"`
+	PasswordHash       string             `json:"password_hash"`
+	IdleTimeoutMinutes int32              `json:"idle_timeout_minutes"`
+	LockOnSwitch       bool               `json:"lock_on_switch"`
+	RecoveryHash       string             `json:"recovery_hash"`
+	RecoverySentAt     pgtype.Timestamptz `json:"recovery_sent_at"`
 }
 
 type WorkspaceShareLink struct {

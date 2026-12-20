@@ -24,20 +24,21 @@ func (q *Queries) CountProjectResources(ctx context.Context, projectID pgtype.UU
 
 const createProjectResource = `-- name: CreateProjectResource :one
 INSERT INTO project_resource (
-    project_id, workspace_id, resource_type, resource_ref, label, position, created_by
+    project_id, workspace_id, resource_type, resource_ref, label, position, created_by, access_token_encrypted
 ) VALUES (
-    $1, $2, $3, $4, $5, $6, $7
-) RETURNING id, project_id, workspace_id, resource_type, resource_ref, label, position, created_at, created_by
+    $1, $2, $3, $4, $5, $6, $7, $8
+) RETURNING id, project_id, workspace_id, resource_type, resource_ref, label, position, created_at, created_by, access_token_encrypted
 `
 
 type CreateProjectResourceParams struct {
-	ProjectID    pgtype.UUID `json:"project_id"`
-	WorkspaceID  pgtype.UUID `json:"workspace_id"`
-	ResourceType string      `json:"resource_type"`
-	ResourceRef  []byte      `json:"resource_ref"`
-	Label        pgtype.Text `json:"label"`
-	Position     int32       `json:"position"`
-	CreatedBy    pgtype.UUID `json:"created_by"`
+	ProjectID            pgtype.UUID `json:"project_id"`
+	WorkspaceID          pgtype.UUID `json:"workspace_id"`
+	ResourceType         string      `json:"resource_type"`
+	ResourceRef          []byte      `json:"resource_ref"`
+	Label                pgtype.Text `json:"label"`
+	Position             int32       `json:"position"`
+	CreatedBy            pgtype.UUID `json:"created_by"`
+	AccessTokenEncrypted []byte      `json:"access_token_encrypted"`
 }
 
 func (q *Queries) CreateProjectResource(ctx context.Context, arg CreateProjectResourceParams) (ProjectResource, error) {
@@ -49,6 +50,7 @@ func (q *Queries) CreateProjectResource(ctx context.Context, arg CreateProjectRe
 		arg.Label,
 		arg.Position,
 		arg.CreatedBy,
+		arg.AccessTokenEncrypted,
 	)
 	var i ProjectResource
 	err := row.Scan(
@@ -61,6 +63,7 @@ func (q *Queries) CreateProjectResource(ctx context.Context, arg CreateProjectRe
 		&i.Position,
 		&i.CreatedAt,
 		&i.CreatedBy,
+		&i.AccessTokenEncrypted,
 	)
 	return i, err
 }
@@ -107,7 +110,7 @@ func (q *Queries) GetProjectResourceCounts(ctx context.Context, projectIds []pgt
 }
 
 const getProjectResourceInWorkspace = `-- name: GetProjectResourceInWorkspace :one
-SELECT id, project_id, workspace_id, resource_type, resource_ref, label, position, created_at, created_by FROM project_resource
+SELECT id, project_id, workspace_id, resource_type, resource_ref, label, position, created_at, created_by, access_token_encrypted FROM project_resource
 WHERE id = $1 AND workspace_id = $2
 `
 
@@ -129,12 +132,13 @@ func (q *Queries) GetProjectResourceInWorkspace(ctx context.Context, arg GetProj
 		&i.Position,
 		&i.CreatedAt,
 		&i.CreatedBy,
+		&i.AccessTokenEncrypted,
 	)
 	return i, err
 }
 
 const getProjectResourceInWorkspaceForUpdate = `-- name: GetProjectResourceInWorkspaceForUpdate :one
-SELECT id, project_id, workspace_id, resource_type, resource_ref, label, position, created_at, created_by FROM project_resource
+SELECT id, project_id, workspace_id, resource_type, resource_ref, label, position, created_at, created_by, access_token_encrypted FROM project_resource
 WHERE id = $1 AND workspace_id = $2
 FOR UPDATE
 `
@@ -160,12 +164,13 @@ func (q *Queries) GetProjectResourceInWorkspaceForUpdate(ctx context.Context, ar
 		&i.Position,
 		&i.CreatedAt,
 		&i.CreatedBy,
+		&i.AccessTokenEncrypted,
 	)
 	return i, err
 }
 
 const listProjectResources = `-- name: ListProjectResources :many
-SELECT id, project_id, workspace_id, resource_type, resource_ref, label, position, created_at, created_by FROM project_resource
+SELECT id, project_id, workspace_id, resource_type, resource_ref, label, position, created_at, created_by, access_token_encrypted FROM project_resource
 WHERE project_id = $1
 ORDER BY position ASC, created_at ASC
 `
@@ -189,6 +194,7 @@ func (q *Queries) ListProjectResources(ctx context.Context, projectID pgtype.UUI
 			&i.Position,
 			&i.CreatedAt,
 			&i.CreatedBy,
+			&i.AccessTokenEncrypted,
 		); err != nil {
 			return nil, err
 		}
@@ -201,7 +207,7 @@ func (q *Queries) ListProjectResources(ctx context.Context, projectID pgtype.UUI
 }
 
 const listProjectResourcesInWorkspace = `-- name: ListProjectResourcesInWorkspace :many
-SELECT id, project_id, workspace_id, resource_type, resource_ref, label, position, created_at, created_by FROM project_resource
+SELECT id, project_id, workspace_id, resource_type, resource_ref, label, position, created_at, created_by, access_token_encrypted FROM project_resource
 WHERE project_id = $1 AND workspace_id = $2
 ORDER BY position ASC, created_at ASC
 `
@@ -233,6 +239,7 @@ func (q *Queries) ListProjectResourcesInWorkspace(ctx context.Context, arg ListP
 			&i.Position,
 			&i.CreatedAt,
 			&i.CreatedBy,
+			&i.AccessTokenEncrypted,
 		); err != nil {
 			return nil, err
 		}
@@ -248,16 +255,18 @@ const updateProjectResource = `-- name: UpdateProjectResource :one
 UPDATE project_resource
 SET resource_ref = $2,
     label        = $3,
-    position     = $4
+    position     = $4,
+    access_token_encrypted = $5
 WHERE id = $1
-RETURNING id, project_id, workspace_id, resource_type, resource_ref, label, position, created_at, created_by
+RETURNING id, project_id, workspace_id, resource_type, resource_ref, label, position, created_at, created_by, access_token_encrypted
 `
 
 type UpdateProjectResourceParams struct {
-	ID          pgtype.UUID `json:"id"`
-	ResourceRef []byte      `json:"resource_ref"`
-	Label       pgtype.Text `json:"label"`
-	Position    int32       `json:"position"`
+	ID                   pgtype.UUID `json:"id"`
+	ResourceRef          []byte      `json:"resource_ref"`
+	Label                pgtype.Text `json:"label"`
+	Position             int32       `json:"position"`
+	AccessTokenEncrypted []byte      `json:"access_token_encrypted"`
 }
 
 func (q *Queries) UpdateProjectResource(ctx context.Context, arg UpdateProjectResourceParams) (ProjectResource, error) {
@@ -266,6 +275,7 @@ func (q *Queries) UpdateProjectResource(ctx context.Context, arg UpdateProjectRe
 		arg.ResourceRef,
 		arg.Label,
 		arg.Position,
+		arg.AccessTokenEncrypted,
 	)
 	var i ProjectResource
 	err := row.Scan(
@@ -278,6 +288,7 @@ func (q *Queries) UpdateProjectResource(ctx context.Context, arg UpdateProjectRe
 		&i.Position,
 		&i.CreatedAt,
 		&i.CreatedBy,
+		&i.AccessTokenEncrypted,
 	)
 	return i, err
 }

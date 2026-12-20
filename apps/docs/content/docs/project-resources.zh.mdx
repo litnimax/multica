@@ -34,6 +34,10 @@ import { LocalDirModeDemo } from "@/components/demos/local-dir-mode-demo";
 
 仓库不限于 GitHub：任何运行时能访问的 Git URL 都可以作为仓库资源。自部署的 Multica 还可以在 **设置 → 代码** 连接自托管的 Forgejo、Gitea 或 GitLab，见[自托管 Git 代码托管](/vcs-integration)。
 
+私有 HTTPS 仓库无需配置集成。粘贴完整的克隆 URL，在单独的输入框中填写个人访问令牌（PAT）。点击仓库旁的钥匙图标可以更换或删除令牌，改动从下次运行起生效。如需立即撤销，请在 Git 托管平台上撤销令牌。
+
+执行本项目任务的智能体和运行时都能获取令牌。请将权限限制在该仓库内，`clone` 和 `fetch` 只需读取权限，只有 `push` 才需要写入权限。对于这个 URL，Git 使用 PAT，而非本机或 GitHub App 的凭据。自部署时，请设置 `MULTICA_VCS_SECRET_KEY` 用于加密，并更新运行时。
+
 创建项目时，也可以直接在 **Repos** 中选择仓库。一个项目可以关联多个 GitHub 仓库。
 
 资源中的 `ref` 可以指定后续 checkout 默认使用的分支、tag 或 commit。`default_branch_hint` 只向智能体提供默认分支提示，不会强制切换分支。

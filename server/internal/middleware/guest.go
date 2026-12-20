@@ -20,6 +20,7 @@ var guestRoutes = compileGuestRoutes([]string{
 	// components read it to render locked states.
 	"GET /api/workspaces/*/features",
 	"POST /api/workspaces/*/leave",
+	"POST /api/workspaces/*/unlock",
 
 	// Reading issues in the guest's projects.
 	"GET /api/issues",

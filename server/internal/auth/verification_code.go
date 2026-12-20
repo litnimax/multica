@@ -21,6 +21,7 @@ const VerificationCodeSecretEnv = "MULTICA_VERIFICATION_CODE_SECRET"
 const (
 	VerificationPurposeLogin           = "login"
 	VerificationPurposeAccountDeletion = "account_deletion"
+	VerificationPurposeWorkspaceLock   = "workspace_lock"
 )
 
 const (
@@ -68,6 +69,9 @@ func hashVerificationCodeWithKey(key []byte, email, code string) string {
 // Sign-in codes keep the original key, so codes issued before purposes
 // existed still verify.
 func HashVerificationCodeFor(purpose, email, code string) string {
+	if purpose == VerificationPurposeWorkspaceLock {
+		return hashVerificationCodeWithKey(verificationCodeHMACKeyFor("multica:verification-code-hmac:workspace-lock:v1"), email, code)
+	}
 	if purpose == VerificationPurposeAccountDeletion {
 		return hashVerificationCodeWithKey(verificationCodeHMACKeyFor(accountDeletionVerificationCodeHKDFInfo), email, code)
 	}

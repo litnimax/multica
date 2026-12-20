@@ -672,12 +672,13 @@ export async function handleInboxNew(
   // client can't see) still shows the banner — the user should learn about
   // the inbox item — but with an empty slug so the click is a no-op
   // (the inbox bridge ignores empty slugs) instead of routing wrong.
+  const source = qc.getQueryData<Workspace[]>(workspaceKeys.list())?.find((ws) => ws.id === sourceWsId);
   const payload: SystemNotificationPayload = {
     slug: slug ?? "",
     itemId: item.id,
     issueKey: item.issue_id ?? item.id,
-    title: item.title,
-    body: item.body ?? "",
+    title: source?.lock ? source.name : item.title,
+    body: source?.lock ? "" : item.body ?? "",
   };
   showSystemNotification(payload);
 }
@@ -704,12 +705,13 @@ export function createChatReplyNotifier(
       // Match the existing default-on system-notification behavior.
     }
     if (getUserId() !== userId || systemNotificationSuppressedByFocus()) return;
+    const source = qc.getQueryData<Workspace[]>(workspaceKeys.list())?.find((ws) => ws.id === payload.workspace_id);
     showSystemNotification({
       slug,
       itemId: `chat:${messageId}`,
       chatSessionId: payload.chat_session_id,
-      title: payload.title,
-      body: payload.body,
+      title: source?.lock ? source.name : payload.title,
+      body: source?.lock ? "" : payload.body,
     });
   };
 }

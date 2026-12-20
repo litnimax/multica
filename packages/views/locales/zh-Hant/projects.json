@@ -138,6 +138,14 @@
     }
   },
   "resources": {
+    "token_label": "個人存取權杖",
+    "token_optional": "個人存取權杖（選填）",
+    "token_add": "新增存取權杖",
+    "token_replace": "替換存取權杖",
+    "token_remove": "移除權杖",
+    "token_warning": "處理此專案任務的 AI 代理可以使用此權杖。請僅授予必要的權限。",
+    "token_url_error": "請移除 URL 中的認證資訊、查詢參數和片段。",
+    "token_failed": "無法儲存權杖變更。",
     "section_header": "資源",
     "add": "新增",
     "add_repo": "GitHub 倉庫",

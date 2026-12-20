@@ -7,6 +7,7 @@ import {
   nativeImage,
   nativeTheme,
   Notification,
+  powerMonitor,
   screen,
 } from "electron";
 import { homedir } from "os";
@@ -766,7 +767,8 @@ function createIssueWindow(context: IssueWindowContext): void {
     height: 760,
     minWidth: 720,
     minHeight: 520,
-    title: context.title,
+    // The renderer resolves the issue title only after workspace unlock.
+    title: app.name,
     ...createWindowChromeOptions({
       kind: "issue",
       platform: process.platform,
@@ -927,6 +929,11 @@ if (!gotTheLock) {
   if (devAuthToken) dispatchToMainRenderer("auth:token", devAuthToken);
 
   app.whenReady().then(async () => {
+    powerMonitor.on("resume", () => {
+      for (const target of BrowserWindow.getAllWindows()) {
+        if (!target.isDestroyed()) target.webContents.send("system:resume");
+      }
+    });
     const viteEnv = import.meta.env as ImportMetaEnv & {
       readonly VITE_API_URL?: string;
       readonly VITE_WS_URL?: string;

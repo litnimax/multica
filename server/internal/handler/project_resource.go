@@ -8,8 +8,10 @@ import (
 	"log/slog"
 	"net/http"
 	"net/url"
+	"path"
 	"reflect"
 	"strings"
+	"unicode"
 
 	"github.com/go-chi/chi/v5"
 	"github.com/jackc/pgx/v5"
@@ -22,15 +24,16 @@ import (
 
 // ProjectResourceResponse is the JSON shape returned by the project resource API.
 type ProjectResourceResponse struct {
-	ID           string          `json:"id"`
-	ProjectID    string          `json:"project_id"`
-	WorkspaceID  string          `json:"workspace_id"`
-	ResourceType string          `json:"resource_type"`
-	ResourceRef  json.RawMessage `json:"resource_ref"`
-	Label        *string         `json:"label"`
-	Position     int32           `json:"position"`
-	CreatedAt    string          `json:"created_at"`
-	CreatedBy    *string         `json:"created_by"`
+	ID             string          `json:"id"`
+	ProjectID      string          `json:"project_id"`
+	WorkspaceID    string          `json:"workspace_id"`
+	ResourceType   string          `json:"resource_type"`
+	ResourceRef    json.RawMessage `json:"resource_ref"`
+	HasAccessToken bool            `json:"has_access_token"`
+	Label          *string         `json:"label"`
+	Position       int32           `json:"position"`
+	CreatedAt      string          `json:"created_at"`
+	CreatedBy      *string         `json:"created_by"`
 }
 
 func projectResourceToResponse(r db.ProjectResource) ProjectResourceResponse {
@@ -39,15 +42,16 @@ func projectResourceToResponse(r db.ProjectResource) ProjectResourceResponse {
 		ref = json.RawMessage("{}")
 	}
 	return ProjectResourceResponse{
-		ID:           uuidToString(r.ID),
-		ProjectID:    uuidToString(r.ProjectID),
-		WorkspaceID:  uuidToString(r.WorkspaceID),
-		ResourceType: r.ResourceType,
-		ResourceRef:  ref,
-		Label:        textToPtr(r.Label),
-		Position:     r.Position,
-		CreatedAt:    timestampToString(r.CreatedAt),
-		CreatedBy:    uuidToPtr(r.CreatedBy),
+		ID:             uuidToString(r.ID),
+		ProjectID:      uuidToString(r.ProjectID),
+		WorkspaceID:    uuidToString(r.WorkspaceID),
+		ResourceType:   r.ResourceType,
+		ResourceRef:    ref,
+		HasAccessToken: len(r.AccessTokenEncrypted) > 0,
+		Label:          textToPtr(r.Label),
+		Position:       r.Position,
+		CreatedAt:      timestampToString(r.CreatedAt),
+		CreatedBy:      uuidToPtr(r.CreatedBy),
 	}
 }
 
@@ -55,17 +59,75 @@ func projectResourceToResponse(r db.ProjectResource) ProjectResourceResponse {
 type CreateProjectResourceRequest struct {
 	ResourceType string          `json:"resource_type"`
 	ResourceRef  json.RawMessage `json:"resource_ref"`
+	AccessToken  json.RawMessage `json:"access_token,omitempty"`
 	Label        *string         `json:"label"`
 	Position     *int32          `json:"position"`
 }
 
 // UpdateProjectResourceRequest is the body for PUT /api/projects/{id}/resources/{resourceId}.
 // resource_type cannot change after creation — pick a new type by deleting and
-// re-adding. Every field is optional; omitted fields keep their current value.
+// re-adding. Changing the URL clears an omitted access_token.
 type UpdateProjectResourceRequest struct {
 	ResourceRef json.RawMessage `json:"resource_ref"`
+	AccessToken *string         `json:"access_token,omitempty"`
+	ExpectedURL *string         `json:"expected_url,omitempty"`
 	Label       *string         `json:"label"`
 	Position    *int32          `json:"position"`
+}
+
+func (h *Handler) projectResourceToken(w http.ResponseWriter, raw json.RawMessage, resourceType string, ref json.RawMessage, existing db.ProjectResource) ([]byte, bool) {
+	if raw == nil && len(existing.AccessTokenEncrypted) == 0 {
+		return nil, true
+	}
+	var repo githubRepoRef
+	if raw == nil {
+		// Never carry credentials to a different repository, even on the same host.
+		var old githubRepoRef
+		if json.Unmarshal(existing.ResourceRef, &old) != nil || json.Unmarshal(ref, &repo) != nil ||
+			old.URL == "" || old.URL != repo.URL {
+			return nil, true
+		}
+		return existing.AccessTokenEncrypted, true
+	}
+	var token *string
+	if err := json.Unmarshal(raw, &token); err != nil || token == nil {
+		writeError(w, http.StatusBadRequest, "access_token must be a string")
+		return nil, false
+	}
+	if *token == "" {
+		return nil, true
+	}
+	if strings.IndexFunc(*token, unicode.IsSpace) >= 0 || strings.IndexFunc(*token, unicode.IsControl) >= 0 {
+		writeError(w, http.StatusBadRequest, "access_token must not contain whitespace or control characters")
+		return nil, false
+	}
+	if resourceType != "github_repo" || json.Unmarshal(ref, &repo) != nil {
+		writeError(w, http.StatusBadRequest, "access_token requires a github_repo resource")
+		return nil, false
+	}
+	u, err := url.Parse(repo.URL)
+	if err != nil || u.Scheme != "https" || u.Hostname() == "" || u.User != nil ||
+		strings.ContainsAny(repo.URL, "?#*") || strings.IndexFunc(repo.URL, unicode.IsSpace) >= 0 ||
+		strings.ContainsAny(u.Path, "*\\") || strings.IndexFunc(u.Path, unicode.IsControl) >= 0 {
+		writeError(w, http.StatusBadRequest, "access_token requires an HTTPS repository URL without credentials, query or fragment")
+		return nil, false
+	}
+	// Match the daemon's projectCredentialSettings scope on the decoded path.
+	repoPath := strings.TrimSuffix(u.Path, "/")
+	if repoPath == "" || repoPath == "/" || path.Clean(repoPath) != repoPath {
+		writeError(w, http.StatusBadRequest, "access_token requires a clean repository path")
+		return nil, false
+	}
+	if h.VCSSecretBox == nil {
+		writeError(w, http.StatusServiceUnavailable, "repository token encryption is not configured")
+		return nil, false
+	}
+	encrypted, err := h.VCSSecretBox.Seal([]byte(*token))
+	if err != nil {
+		writeError(w, http.StatusInternalServerError, "failed to encrypt repository token")
+		return nil, false
+	}
+	return encrypted, true
 }
 
 // validateAndNormalizeResourceRef checks the payload for a known resource_type.
@@ -592,6 +654,10 @@ func (h *Handler) CreateProjectResource(w http.ResponseWriter, r *http.Request) 
 		writeError(w, http.StatusBadRequest, err.Error())
 		return
 	}
+	encrypted, ok := h.projectResourceToken(w, req.AccessToken, req.ResourceType, normalizedRef, db.ProjectResource{})
+	if !ok {
+		return
+	}
 
 	if conflict, err := findLocalDirectoryConflict(r.Context(), h.Queries, project.ID, req.ResourceType, normalizedRef, pgtype.UUID{}); err != nil {
 		writeError(w, http.StatusInternalServerError, "failed to check existing resources")
@@ -620,13 +686,14 @@ func (h *Handler) CreateProjectResource(w http.ResponseWriter, r *http.Request) 
 
 	creator, _ := h.parseUserUUIDOrZero(userID)
 	resource, err := h.Queries.CreateProjectResource(r.Context(), db.CreateProjectResourceParams{
-		ProjectID:    project.ID,
-		WorkspaceID:  project.WorkspaceID,
-		ResourceType: req.ResourceType,
-		ResourceRef:  normalizedRef,
-		Label:        label,
-		Position:     position,
-		CreatedBy:    creator,
+		ProjectID:            project.ID,
+		WorkspaceID:          project.WorkspaceID,
+		ResourceType:         req.ResourceType,
+		ResourceRef:          normalizedRef,
+		AccessTokenEncrypted: encrypted,
+		Label:                label,
+		Position:             position,
+		CreatedBy:            creator,
 	})
 	if err != nil {
 		if isUniqueViolation(err) {
@@ -712,6 +779,20 @@ func (h *Handler) UpdateProjectResource(w http.ResponseWriter, r *http.Request) 
 			return
 		}
 		nextRef = normalized
+	}
+	// Check the URL shown in the token editor under the same row lock as the
+	// write. A concurrent repository edit must not redirect the new secret.
+	if expected, present := raw["expected_url"]; present {
+		var shown string
+		var repo githubRepoRef
+		if json.Unmarshal(expected, &shown) != nil || shown == "" || json.Unmarshal(nextRef, &repo) != nil || shown != repo.URL {
+			writeError(w, http.StatusConflict, "repository URL changed; refresh before saving the token")
+			return
+		}
+	}
+	encrypted, ok := h.projectResourceToken(w, raw["access_token"], existing.ResourceType, nextRef, existing)
+	if !ok {
+		return
 	}
 
 	// Both checks read through the transaction (qtx) rather than the handler's
@@ -827,10 +908,11 @@ func (h *Handler) UpdateProjectResource(w http.ResponseWriter, r *http.Request) 
 	}
 
 	updated, err := qtx.UpdateProjectResource(r.Context(), db.UpdateProjectResourceParams{
-		ID:          existing.ID,
-		ResourceRef: nextRef,
-		Label:       nextLabel,
-		Position:    nextPosition,
+		ID:                   existing.ID,
+		ResourceRef:          nextRef,
+		AccessTokenEncrypted: encrypted,
+		Label:                nextLabel,
+		Position:             nextPosition,
 	})
 	if err != nil {
 		if isUniqueViolation(err) {
@@ -985,6 +1067,7 @@ type claimProjectContext struct {
 	Archived    bool
 	Resources   []ProjectResourceData
 	Repos       []RepoData
+	RepoTokens  map[string]string
 }
 
 // applyTo copies the resolved context onto a claim response. Callers assign the
@@ -999,6 +1082,7 @@ func (c claimProjectContext) applyTo(resp *AgentTaskResponse) {
 		resp.ProjectResources = c.Resources
 	}
 	resp.Repos = c.Repos
+	resp.ProjectRepoTokens = c.RepoTokens
 }
 
 // resolveClaimProjectContext loads the project context for one daemon claim.
@@ -1047,6 +1131,23 @@ func (h *Handler) resolveClaimProjectContext(ctx context.Context, projectID, wor
 				return claimProjectContext{}, fmt.Errorf("list project resources: %w", resErr)
 			}
 			out.Resources, out.Repos = projectResourcesForClaim(rows)
+			for _, row := range rows {
+				if row.ResourceType != "github_repo" || len(row.AccessTokenEncrypted) == 0 {
+					continue
+				}
+				var repo githubRepoRef
+				if h.VCSSecretBox == nil || json.Unmarshal(row.ResourceRef, &repo) != nil || repo.URL == "" {
+					return claimProjectContext{}, errors.New("project repository credential unavailable")
+				}
+				token, err := h.VCSSecretBox.Open(row.AccessTokenEncrypted)
+				if err != nil {
+					return claimProjectContext{}, errors.New("cannot decrypt project repository credential")
+				}
+				if out.RepoTokens == nil {
+					out.RepoTokens = make(map[string]string)
+				}
+				out.RepoTokens[repo.URL] = string(token)
+			}
 		case errors.Is(err, pgx.ErrNoRows):
 			// Stale/deleted/foreign reference: degrade to workspace context.
 		default:

@@ -31,6 +31,7 @@
     "./workspace/mutations": "./workspace/mutations.ts",
     "./workspace/pending-delete": "./workspace/pending-delete.ts",
     "./workspace/hooks": "./workspace/hooks.ts",
+    "./workspace/lock": "./workspace/lock.ts",
     "./workspace/workspace-url": "./workspace/workspace-url.ts",
     "./workspace/avatar-url": "./workspace/avatar-url.ts",
     "./issue-statuses": "./issue-statuses/index.ts",

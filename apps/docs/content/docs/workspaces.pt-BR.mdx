@@ -38,6 +38,16 @@ Quem cria o espaço de trabalho se torna automaticamente um `owner` (Proprietár
 Depois que o prefixo de tarefas muda, todas as tarefas passam imediatamente a usar o novo número (`MUL-5` vira `NEW-5`), mas os números antigos em PRs, nomes de branches e histórico de chat não são atualizados.
 </Callout>
 
+## Bloquear um espaço de trabalho
+
+Na web e no aplicativo para desktop, o bloqueio oculta a tela do espaço de trabalho e o conteúdo das notificações do sistema. Ele não criptografa os dados nem restringe o acesso pela API, pelo aplicativo móvel, por agentes ou por versões antigas do cliente.
+
+Somente o `owner` pode definir uma senha em **Configurações → Espaço de trabalho → Geral**. Todos os membros, incluindo convidados, usam a mesma senha (4 a 72 bytes em UTF-8). Para alterá-la ou desativar o bloqueio, é preciso informar a senha atual. Em caso de esquecimento, o `owner` pode selecionar **Esqueceu a senha?** na tela de bloqueio e inserir o código recebido por e-mail. Isso remove a senha para todos.
+
+- Por padrão, o espaço é bloqueado após 15 minutos de inatividade e quando você troca de espaço de trabalho. Defina o intervalo entre 1 e 1440 minutos ou use `0` para desativar o bloqueio por inatividade.
+- Ao recarregar a página ou abrir uma nova janela, o espaço sempre começa bloqueado. Desbloqueie cada janela separadamente.
+- No menu do espaço de trabalho, selecione **Bloquear espaço de trabalho** para bloqueá-lo imediatamente em todas as janelas de mesma origem.
+
 ## Alternar e sair
 
 Uma mesma conta pode participar de vários espaços de trabalho. Alternar entre eles muda apenas o que você está visualizando no momento; nenhum dado é movido.

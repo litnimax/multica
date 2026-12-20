@@ -306,6 +306,7 @@ type Handler struct {
 	WebhookIPRateLimiter         WebhookRateLimiter
 	WebhookAbsoluteIPRateLimiter WebhookRateLimiter
 	InvitationRateLimiters       InvitationRateLimiters
+	workspaceLockLimiter         SlidingWindowRateLimiter
 	WebhookDeliveryWorker        *WebhookDeliveryWorker
 	CloudClient                  cloudProxy
 	// Test-only HTTP override; nil uses the default client in production.
@@ -588,6 +589,7 @@ func New(queries *db.Queries, txStarter txStarter, hub *realtime.Hub, bus *event
 		WebhookIPRateLimiter:         NewMemoryWebhookIPRateLimiter(DefaultWebhookIPRateLimit()),
 		WebhookAbsoluteIPRateLimiter: NewMemoryWebhookAbsoluteIPRateLimiter(DefaultWebhookAbsoluteIPRateLimit()),
 		InvitationRateLimiters:       NewMemoryInvitationRateLimiters(DefaultInvitationRateLimits()),
+		workspaceLockLimiter:         newMemorySlidingWindowRateLimiter(SlidingWindowRateLimit{Limit: 10, Window: time.Minute}),
 		CloudClient: cloudclient.NewClient(cloudclient.Config{
 			BaseURL:      cfg.CloudURL,
 			ServiceToken: cfg.CloudServiceToken,

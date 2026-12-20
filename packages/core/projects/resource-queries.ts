@@ -3,6 +3,7 @@ import { api } from "../api";
 import { projectKeys } from "./queries";
 import type {
   CreateProjectResourceRequest,
+  GithubRepoResourceRef,
   ListProjectResourcesResponse,
   UpdateProjectResourceRequest,
 } from "../types";
@@ -20,10 +21,29 @@ export function projectResourcesOptions(wsId: string, projectId: string) {
   });
 }
 
+// Mutation variables outlive the request, so never pass a PAT to useMutation.
+export function useSaveRepositoryToken(wsId: string, projectId: string) {
+  const qc = useQueryClient();
+  return async (target: GithubRepoResourceRef | { id: string; url: string }, token: string) => {
+    try {
+      const saved = "id" in target
+        ? await api.updateProjectResource(projectId, target.id, {
+            access_token: token, expected_url: target.url,
+          })
+        : await api.createProjectResource(projectId, {
+            resource_type: "github_repo", resource_ref: target, access_token: token,
+          });
+      return Boolean(saved.id) && saved.has_access_token === Boolean(token);
+    } finally {
+      await qc.invalidateQueries({ queryKey: projectResourceKeys.list(wsId, projectId) });
+    }
+  };
+}
+
 export function useCreateProjectResource(wsId: string, projectId: string) {
   const qc = useQueryClient();
   return useMutation({
-    mutationFn: (data: CreateProjectResourceRequest) =>
+    mutationFn: (data: CreateProjectResourceRequest & { access_token?: never }) =>
       api.createProjectResource(projectId, data),
     onSuccess: (created) => {
       qc.setQueryData<ListProjectResourcesResponse>(
@@ -54,7 +74,7 @@ export function useUpdateProjectResource(wsId: string, projectId: string) {
       data,
     }: {
       resourceId: string;
-      data: UpdateProjectResourceRequest;
+      data: UpdateProjectResourceRequest & { access_token?: never };
     }) => api.updateProjectResource(projectId, resourceId, data),
     onSuccess: (updated) => {
       qc.setQueryData<ListProjectResourcesResponse>(

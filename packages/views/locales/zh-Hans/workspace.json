@@ -1,4 +1,22 @@
 {
+  "lock": {
+    "title": "工作区已锁定",
+    "password": "工作区密码",
+    "unlock": "解锁",
+    "wrong": "密码或验证码错误",
+    "failed": "验证失败，请重试。",
+    "limited": "尝试次数过多，请稍后重试。",
+    "switchWorkspace": "切换工作区",
+    "lockNow": "锁定工作区",
+    "forgot": "忘记密码？",
+    "sendCode": "发送验证码到邮箱",
+    "code": "邮箱验证码",
+    "reset": "关闭工作区锁定",
+    "recoveryHint": "验证邮箱后，所有人共用的工作区密码将被移除。",
+    "back": "返回",
+    "signOut": "退出登录",
+    "sent": "请到邮箱查看验证码。"
+  },
   "create_form": {
     "name_label": "工作区名称",
     "name_placeholder": "我的工作区",

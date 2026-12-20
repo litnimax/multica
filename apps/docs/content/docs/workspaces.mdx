@@ -38,6 +38,16 @@ The creator automatically becomes an `owner`.
 After the issue prefix changes, every issue immediately switches to the new number (`MUL-5` becomes `NEW-5`), but the old numbers in PRs, branch names, and chat history do not update.
 </Callout>
 
+## Lock a workspace
+
+The workspace lock hides the workspace screen and system notification content on web and desktop. It does not encrypt data or restrict access through the API, mobile app, agents, or older clients.
+
+Only an `owner` can set a password in **Settings → Workspace → General**. All members, including guests, share one password (4–72 UTF-8 bytes). Changing it or disabling the lock requires the current password. If you forget it, an `owner` can select **Forgot password?** on the lock screen and enter the code sent to their email. This removes the password for everyone.
+
+- By default, the workspace locks after 15 minutes of inactivity and when you switch workspaces. You can set the timeout to 1–1440 minutes or use `0` to disable the inactivity timer.
+- Reloading or opening a new window always starts locked. Unlock each window separately.
+- Choose **Lock workspace** in the workspace menu to lock it immediately in all windows with the same origin.
+
 ## Switch and leave
 
 One account can join multiple workspaces. Switching only changes what you are currently viewing; it moves no data.

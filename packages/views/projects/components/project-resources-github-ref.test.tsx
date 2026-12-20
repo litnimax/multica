@@ -9,10 +9,12 @@ import { renderWithI18n } from "../../test/i18n";
 
 const updateMock = vi.fn().mockResolvedValue({});
 const createMock = vi.fn().mockResolvedValue({});
+const tokenMock = vi.fn().mockResolvedValue(true);
 const deleteHookMock = vi.fn();
 
 const PINNED = {
   id: "res-1",
+  has_access_token: true,
   project_id: "p1",
   workspace_id: "workspace-1",
   resource_type: "github_repo",
@@ -70,6 +72,7 @@ vi.mock("@tanstack/react-query", async (importOriginal) => ({
 vi.mock("@multica/core/projects", () => ({
   projectResourcesOptions: () => ({ queryKey: ["project-resources"], queryFn: vi.fn() }),
   useCreateProjectResource: () => ({ mutateAsync: createMock, isPending: false }),
+  useSaveRepositoryToken: () => tokenMock,
   useUpdateProjectResource: () => ({ mutateAsync: updateMock }),
   useDeleteProjectResource: (...args: unknown[]) => deleteHookMock(...args),
 }));
@@ -114,7 +117,62 @@ describe("ProjectResourcesSection — github_repo checkout ref", () => {
   beforeEach(() => {
     updateMock.mockClear();
     createMock.mockClear();
+    tokenMock.mockClear();
     deleteHookMock.mockReset().mockReturnValue({ mutateAsync: vi.fn(), isPending: false });
+  });
+
+  it("submits a masked token separately from the repository ref and clears it on URL changes", async () => {
+    renderWithI18n(<ProjectResourcesSection projectId="p1" />);
+    await openRepoPanel();
+    const input = screen.getByLabelText(/paste a github url/i);
+    const change = (value: string) => fireEvent.change(input, { target: { value } });
+    change(ATTACHABLE_REPO.url);
+    const field = screen.getByLabelText(/personal access token/i);
+    expect(field).toHaveAttribute("type", "password");
+    expect(field).toHaveAccessibleDescription(/Agents working on this project/);
+    fireEvent.change(field, { target: { value: "discard" } });
+    change("https://github.com/team/repo/tree/main");
+    expect(field).toHaveValue("");
+    fireEvent.change(field, { target: { value: " test-secret " } });
+    fireEvent.keyDown(field, { key: "Enter" });
+    await waitFor(() => expect(tokenMock).toHaveBeenCalledWith({ url: "https://github.com/team/repo", ref: "main" }, "test-secret"));
+    expect(createMock).not.toHaveBeenCalled();
+  });
+
+  it("never offers tokens for non-HTTPS or credential-bearing URLs", async () => {
+    renderWithI18n(<ProjectResourcesSection projectId="p1" />);
+    await openRepoPanel();
+    const input = screen.getByLabelText(/paste a github url/i);
+    for (const value of [
+      "http://host/repo", "git@host:repo", "https://user@host/repo", "https://host/repo?",
+      "https://host/a/%2e%2e/b", "https://host/a//b", "https://host/%2a", "https://host/repo#frag",
+    ]) {
+      fireEvent.change(input, { target: { value } });
+      expect(screen.queryByLabelText(/personal access token/i)).toBeNull();
+    }
+    fireEvent.keyDown(input, { key: "Enter" });
+    expect(createMock).not.toHaveBeenCalled();
+  });
+
+  it.each(["Add", "Replace", "Remove"])("%s token only updates the selected repository credential", async (action) => {
+    renderWithI18n(<ProjectResourcesSection projectId="p1" />);
+    const add = action === "Add";
+    fireEvent.click(screen.getByRole("button", { name: add ? "Add access token" : "Replace access token" }));
+    const field = await screen.findByLabelText("Personal access token");
+    expect(field).toHaveValue("");
+    const save = screen.getByRole("button", { name: "Save" });
+    expect(save).toBeDisabled();
+    if (action === "Remove") {
+      fireEvent.click(screen.getByRole("button", { name: "Remove token" }));
+    } else {
+      fireEvent.change(field, { target: { value: "new-secret" } });
+      fireEvent.click(save);
+    }
+    const target = add ? PLAIN : PINNED;
+    await waitFor(() => expect(tokenMock).toHaveBeenCalledWith(
+      { id: target.id, url: target.resource_ref.url }, action === "Remove" ? "" : "new-secret",
+    ));
+    expect(updateMock).not.toHaveBeenCalled();
   });
 
   it.each(["success", "failure"])("prevents duplicate deletes per row and releases pending state on %s", async (outcome) => {
@@ -173,6 +231,7 @@ describe("ProjectResourcesSection — github_repo checkout ref", () => {
     expect(screen.getByText("Release line")).toBeTruthy();
     expect(screen.getByText("release/2026-09")).toBeTruthy();
     expect(screen.queryByRole("button", { name: "Add" })).toBeNull();
+    expect(screen.queryByRole("button", { name: /access token/i })).toBeNull();
     expect(screen.queryByRole("button", { name: /^actions for/i })).toBeNull();
     expect(screen.queryByRole("button", { name: /release\/2026-09/ })).toBeNull();
   });

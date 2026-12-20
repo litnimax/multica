@@ -107,6 +107,9 @@ func (q *Queries) DeleteUnlockedWorkspaceUsageRollups(ctx context.Context, works
 
 const deleteWorkspaceAdministration = `-- name: DeleteWorkspaceAdministration :exec
 WITH
+deleted_screen_lock AS (
+    DELETE FROM workspace_screen_lock WHERE workspace_screen_lock.workspace_id = $1
+),
 deleted_members AS (
     DELETE FROM member WHERE member.workspace_id = $1
 ),

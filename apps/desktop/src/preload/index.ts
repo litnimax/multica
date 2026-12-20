@@ -182,6 +182,9 @@ function subscribeToMainRendererChannel<T>(
   };
 }
 
+// A foreground window can survive system sleep without a new focus event.
+ipcRenderer.on("system:resume", () => window.dispatchEvent(new Event("resume")));
+
 const desktopAPI = {
   /** App version + normalized OS. Read once at preload time so the renderer
    *  can use it synchronously when initializing the API client. */

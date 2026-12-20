@@ -88,6 +88,8 @@ Multica는 현재 다음 명령을 감지합니다.
 <Accordions type="multiple">
 <Accordion title="Amp" id="amp">
 
+Multica는 새 스레드를 나중에 이어갈 수 있도록 `--no-archive-after-execute`를 추가합니다. 실행이 끝나면 백그라운드 작업이 취소될 수 있으므로 Amp에 독립적인 `Task` 호출을 `mode: "wait"`로 병렬 실행하고 결과를 모두 받은 뒤 답하도록 지시합니다.
+
 데몬이 실행되는 머신에 최신 [Amp CLI](https://ampcode.com/docs/cli)를 설치하세요. Amp는 macOS, Linux, 그리고 WSL을 통한 Windows를 지원합니다(Windows에서는 WSL 안에서 데몬을 실행하세요). 공식 비대화형 설정 안내에 따라 데몬 또는 에이전트 환경에 Amp 액세스 토큰 `AMP_API_KEY`를 설정하세요. 대화형 로그인이나 저장된 로그인 세션만으로는 이 어댑터에서 실행할 수 없습니다. 프롬프트나 사용자 지정 인자에 자격 증명을 넣지 마세요.
 
 런타임이 감지되면 에이전트를 만들 때 Amp 런타임을 선택하고 태스크를 할당합니다. `MULTICA_AMP_PATH`로 실행 파일을 덮어쓸 수 있습니다. 모델 필드를 비워 두면 Amp 기본값이 사용되며 `high` 같은 Amp **모드** 를 입력할 수도 있습니다. `MULTICA_AMP_MODEL`로 데몬 기본 모드를 설정하며, 실제 모델은 Amp가 관리합니다. `MULTICA_AMP_ARGS`와 에이전트 사용자 지정 인자는 `--settings-file`, `--features`, `--fast`, `--plugin-ready-timeout <초>`, `--timings`, `--visibility`, `--label`, `--no-archive-after-execute`를 허용합니다.

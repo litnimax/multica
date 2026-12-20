@@ -88,6 +88,8 @@ Multica 当前会检测以下命令：
 <Accordions type="multiple">
 <Accordion title="Amp" id="amp">
 
+Multica 创建线程时会加上 `--no-archive-after-execute`，方便后续任务继续使用该线程。运行结束时，后台任务可能会被取消，因此 Multica 要求 Amp 使用 `mode: "wait"` 并行调用相互独立的 `Task`，等所有结果返回后再答复。
+
 在守护进程所在机器按[官方说明](https://ampcode.com/docs/cli)安装最新版 Amp CLI。Amp 支持 macOS、Linux 和 Windows 下的 WSL；Windows 用户需在 WSL 中运行守护进程。按官方非交互执行说明，在守护进程或智能体环境中设置访问令牌 `AMP_API_KEY`。本适配器不支持交互登录，仅保存登录会话不足以启动任务；不要把凭据写入提示词或自定义参数。
 
 发现运行时后，创建智能体时选择 Amp，再指派任务。`MULTICA_AMP_PATH` 可覆盖可执行文件路径。模型字段留空沿用 Amp 默认值，也可填写 `high` 等 Amp **模式**；`MULTICA_AMP_MODEL` 设置守护进程默认模式，底层模型由 Amp 管理。`MULTICA_AMP_ARGS` 和智能体自定义参数支持 `--settings-file`、`--features`、`--fast`、`--plugin-ready-timeout <秒数>`、`--timings`、`--visibility`、`--label` 和 `--no-archive-after-execute`。

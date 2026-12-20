@@ -4,6 +4,7 @@ import { useEffect, useMemo, useRef } from "react";
 import { usePathname, useSearchParams } from "next/navigation";
 import { parseTabSubject } from "@multica/core/paths";
 import { useTabPresentation } from "@multica/views/layout";
+import { useScreenLocked } from "@multica/views/workspace/lock";
 import { SITE_TITLE, formatDocumentTitle } from "./document-title";
 
 /**
@@ -36,8 +37,9 @@ export function WorkspaceDocumentTitle() {
 
   // An unrecognized URL gets the site title, never the "Unknown page" label a
   // tab strip needs: a browser tab has no other place to show the product name.
+  const locked = useScreenLocked();
   const documentTitle =
-    subject.kind === "unknown" ? SITE_TITLE : formatDocumentTitle(title);
+    locked || subject.kind === "unknown" ? SITE_TITLE : formatDocumentTitle(title);
   const documentTitleRef = useRef(documentTitle);
   documentTitleRef.current = documentTitle;
 

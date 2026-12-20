@@ -34,6 +34,10 @@ Coller une URL de branche GitHub (`https://github.com/owner/repo/tree/branch`) r
 
 Les dépôts ne se limitent pas à GitHub : toute URL Git accessible par le runtime fonctionne comme ressource de dépôt. Une instance Multica auto-hébergée peut aussi connecter des instances Forgejo, Gitea ou GitLab auto-hébergées dans **Paramètres → Code** ; voir [Fournisseurs Git auto-hébergés](/vcs-integration).
 
+Pour un dépôt HTTPS privé, collez l’URL exacte de clonage et saisissez un jeton d’accès personnel (PAT) dans le champ séparé, sans intégration. L’icône de clé permet de remplacer ou de supprimer le jeton pour les prochaines exécutions. Pour une révocation immédiate, révoquez-le chez le fournisseur Git.
+
+Les agents et runtimes qui exécutent les tâches du projet peuvent obtenir ce jeton. Limitez-le à ce dépôt, en lecture pour `clone` et `fetch`, en écriture uniquement pour `push`. Pour cette URL, le PAT prime sur les identifiants locaux ou ceux de la GitHub App. En auto-hébergement, configurez `MULTICA_VCS_SECRET_KEY` pour le chiffrement et mettez le runtime à jour.
+
 Lors de la création d'un projet, vous pouvez aussi choisir des dépôts directement sous **Dépôts**. Un même projet peut rattacher plusieurs dépôts GitHub.
 
 La `ref` d'une ressource définit la branche, le tag ou le commit que les checkouts suivants utilisent par défaut. `default_branch_hint` donne seulement à l'agent une indication sur la branche par défaut et n'impose pas de changement de branche.

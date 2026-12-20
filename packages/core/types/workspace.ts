@@ -12,6 +12,11 @@ export interface WorkspaceRepo {
 
 export interface Workspace {
   id: string;
+  lock?: {
+    version: string;
+    idle_timeout_minutes: number;
+    lock_on_switch: boolean;
+  } | null;
   name: string;
   slug: string;
   description: string | null;

@@ -88,6 +88,8 @@ A few tools need extra setup beyond signing in:
 <Accordions type="multiple">
 <Accordion title="Amp" id="amp">
 
+Multica adds `--no-archive-after-execute` to new threads so follow-up tasks can resume them. It asks Amp to run independent `Task` calls in parallel with `mode: "wait"` and collect their results before replying. Background work can be cancelled when the run ends.
+
 Install the latest [Amp CLI](https://ampcode.com/docs/cli) on the daemon machine. Amp supports macOS, Linux and Windows through WSL; run the daemon inside WSL when using Windows. Set an Amp access token in `AMP_API_KEY` in the daemon or agent environment, following the official non-interactive setup. Interactive login and saved login sessions alone are not supported by this adapter. Do not put credentials in prompts or custom arguments.
 
 After discovery, select the Amp runtime when creating an agent and assign a task. `MULTICA_AMP_PATH` overrides the executable. Leave the model field empty for Amp's default, or enter an Amp **mode** such as `high`; `MULTICA_AMP_MODEL` sets the daemon default. Amp manages the underlying models. `MULTICA_AMP_ARGS` and agent custom arguments accept `--settings-file`, `--features`, `--fast`, `--plugin-ready-timeout <seconds>`, `--timings`, `--visibility`, `--label`, and `--no-archive-after-execute`.

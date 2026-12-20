@@ -138,6 +138,14 @@
     }
   },
   "resources": {
+    "token_label": "个人访问令牌",
+    "token_optional": "个人访问令牌（可选）",
+    "token_add": "添加访问令牌",
+    "token_replace": "替换访问令牌",
+    "token_remove": "移除令牌",
+    "token_warning": "处理此项目任务的智能体可以使用此令牌。请仅授予必要的权限。",
+    "token_url_error": "请移除 URL 中的凭据、查询参数和片段。",
+    "token_failed": "无法保存令牌更改。",
     "section_header": "资源",
     "add": "添加",
     "add_repo": "GitHub 仓库",

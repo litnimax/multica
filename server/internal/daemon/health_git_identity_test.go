@@ -4,15 +4,87 @@ import (
 	"bytes"
 	"context"
 	"encoding/json"
+	"net"
 	"net/http"
+	"net/http/cgi"
 	"net/http/httptest"
 	"os"
+	"os/exec"
 	"path/filepath"
 	"strings"
 	"testing"
 
 	"github.com/multica-ai/multica/server/internal/daemon/execenv"
+	"github.com/multica-ai/multica/server/internal/daemon/repocache"
 )
+
+func TestProjectRepoTokenCheckoutAndPush(t *testing.T) {
+	execPath, err := exec.Command("git", "--exec-path").Output()
+	backend := filepath.Join(strings.TrimSpace(string(execPath)), "git-http-backend")
+	if _, statErr := os.Stat(backend); err != nil || statErr != nil {
+		t.Skip("git-http-backend unavailable")
+	}
+	t.Setenv("GIT_CONFIG_GLOBAL", os.DevNull)
+	t.Setenv("GIT_CONFIG_NOSYSTEM", "1")
+	t.Setenv("GIT_SSL_NO_VERIFY", "true")
+	t.Setenv("GIT_TERMINAL_PROMPT", "0")
+	root := t.TempDir()
+	git := func(args ...string) {
+		t.Helper()
+		if out, err := exec.Command("git", args...).CombinedOutput(); err != nil {
+			t.Fatalf("git %v: %v: %s", args, err, out)
+		}
+	}
+	bare := filepath.Join(root, "private.git")
+	git("clone", "--bare", createDaemonTestRepo(t), bare)
+	git("-C", bare, "config", "http.receivepack", "true")
+	cgiGit := cgi.Handler{Path: backend, Env: []string{"GIT_PROJECT_ROOT=" + root, "GIT_HTTP_EXPORT_ALL=1"}}
+	remote := httptest.NewTLSServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		if _, pass, ok := r.BasicAuth(); !ok || pass != "test-pat" {
+			w.Header().Set("WWW-Authenticate", `Basic realm="git"`)
+			w.WriteHeader(http.StatusUnauthorized)
+			return
+		}
+		cgiGit.ServeHTTP(w, r)
+	}))
+	defer remote.Close()
+	repo := remote.URL + "/private.git"
+	api := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		if r.URL.Path != "/api/daemon/workspaces/ws-1/repos" {
+			t.Errorf("unexpected API request %s", r.URL.Path)
+		}
+		_ = json.NewEncoder(w).Encode(WorkspaceReposResponse{WorkspaceID: "ws-1", Settings: json.RawMessage(`{"agent_git_identity_mode":"bot"}`)})
+	}))
+	defer api.Close()
+	d := newTestDaemonForHealth(t, api.URL)
+	d.repoCache = repocache.New(t.TempDir(), d.logger)
+	d.workspaces["ws-1"] = newWorkspaceState("ws-1", nil, "v1", nil, nil)
+	helper := httptest.NewServer(d.gitCredentialHandler())
+	defer helper.Close()
+	d.cfg.HealthPort = helper.Listener.Addr().(*net.TCPAddr).Port
+	dir := t.TempDir()
+	d.registerActiveRepoCheckoutTask("mat_private", activeRepoCheckoutTask{
+		WorkspaceID: "ws-1", TaskID: "task-1", WorkDir: dir, AgentName: "Test",
+		ProjectRepoTokens: map[string]string{repo: "test-pat"},
+	})
+	payload, _ := json.Marshal(repoCheckoutRequest{URL: repo, WorkspaceID: "ws-1", TaskID: "task-1", WorkDir: dir})
+	req := httptest.NewRequest(http.MethodPost, "/repo/checkout", bytes.NewReader(payload))
+	req.Header.Set("Authorization", "Bearer mat_private")
+	rec := httptest.NewRecorder()
+	d.repoCheckoutHandler().ServeHTTP(rec, req)
+	var result repocache.WorktreeResult
+	if rec.Code != http.StatusOK || json.Unmarshal(rec.Body.Bytes(), &result) != nil || strings.Contains(rec.Body.String(), "test-pat") {
+		t.Fatalf("checkout: %d %s", rec.Code, rec.Body.String())
+	}
+	t.Setenv("MULTICA_TOKEN", "mat_private")
+	git("-C", result.Path, "fetch", "origin")
+	git("-C", result.Path, "push", "origin", "HEAD:refs/heads/test-push")
+	git("-C", bare, "show-ref", "--verify", "refs/heads/test-push")
+	d.clearActiveRepoCheckoutTask("mat_private")
+	if err := exec.Command("git", "-C", result.Path, "ls-remote", "origin").Run(); err == nil {
+		t.Fatal("finished task retained repository access")
+	}
+}
 
 func TestBuildGitIdentityBlock(t *testing.T) {
 	if got := execenv.BuildGitIdentityBlock("host", "Emacs", "Alice", "alice", "MUL-1", ""); got != "" {

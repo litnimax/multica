@@ -2,7 +2,8 @@
 
 import { useMemo, useState, type MouseEvent } from "react";
 import { useQuery } from "@tanstack/react-query";
-import { AppWindow, Check, Link2, Mail, Pin, PinOff, Plus, Settings, UserPlus } from "@multica/ui/icons";
+import { AppWindow, Check, Link2, Lock, Mail, Pin, PinOff, Plus, Settings, UserPlus } from "@multica/ui/icons";
+import { lockWorkspace } from "@multica/core/workspace/lock";
 import { toast } from "sonner";
 import { copyText } from "@multica/ui/lib/clipboard";
 import type { api } from "@multica/core/api";
@@ -231,6 +232,7 @@ export function RailWorkspaces() {
               );
             })}
           </DropdownMenuGroup>
+          {current.lock && <LockWorkspaceItem workspaceId={current.id} />}
           {invitations.length > 0 && (
             <>
               <DropdownMenuSeparator />
@@ -262,6 +264,16 @@ export function RailWorkspaces() {
         </DropdownMenuContent>
       </DropdownMenu>
     </>
+  );
+}
+
+function LockWorkspaceItem({ workspaceId }: { workspaceId: string }) {
+  const { t } = useT("workspace");
+  return (
+    <DropdownMenuItem onClick={() => lockWorkspace(workspaceId)}>
+      <Lock />
+      {t(($) => $.lock.lockNow)}
+    </DropdownMenuItem>
   );
 }
 
@@ -315,6 +327,7 @@ function WorkspaceTileMenu({
           <Settings />
           {t(($) => $.rail.workspace_settings)}
         </DropdownMenuItem>
+        {workspace.lock && <LockWorkspaceItem workspaceId={workspace.id} />}
         {isAdmin && (
           <DropdownMenuItem onClick={() => push(`${settings}?tab=members&invite=1`)}>
             <UserPlus />

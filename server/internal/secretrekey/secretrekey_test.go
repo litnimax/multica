@@ -125,6 +125,15 @@ func reportFor(t *testing.T, reports []Report, table, column, field string) Repo
 func TestRunReportsThenReseals(t *testing.T) {
 	f := setupRekey(t)
 	ctx := context.Background()
+	fixture := testutil.New(f.pool, "", "")
+	fixture.WorkspaceID = fixture.Workspace(t, "Rekey", "rekey")
+	resourceID := fixture.Insert(t, "project_resource", testutil.Cols{
+		"workspace_id":           fixture.WorkspaceID,
+		"project_id":             fixture.Project(t, "Rekey"),
+		"resource_type":          "github_repo",
+		"resource_ref":           `{"url":"https://git.example.test/team/repo"}`,
+		"access_token_encrypted": mustSeal(t, f.oldBox, "repo-token"),
+	})
 	// One box for every target keeps the fixture independent of which
 	// integration owns each table.
 	targets := targetsFor("TEST_KEY")
@@ -157,6 +166,11 @@ func TestRunReportsThenReseals(t *testing.T) {
 
 	// After re-sealing, the new key alone opens every value it can own.
 	assertOpens(t, f.newOnly, f.channelSecret(t), "feishu-secret")
+	var repoToken []byte
+	if err := f.pool.QueryRow(ctx, `SELECT access_token_encrypted FROM project_resource WHERE id = $1`, resourceID).Scan(&repoToken); err != nil {
+		t.Fatal(err)
+	}
+	assertOpens(t, f.newOnly, repoToken, "repo-token")
 	var vcsToken string
 	var appAccess, appRefresh []byte
 	if err := f.pool.QueryRow(ctx, `SELECT access_token_encrypted FROM vcs_connection WHERE id = $1`, f.vcsID).Scan(&vcsToken); err != nil {
@@ -271,8 +285,8 @@ func TestSelect(t *testing.T) {
 			t.Fatalf("selected %s outside slack and vcs", tg.Name())
 		}
 	}
-	if len(targets) != 6 {
-		t.Fatalf("selected %d targets, want 6 (2 slack + 4 vcs)", len(targets))
+	if len(targets) != 7 {
+		t.Fatalf("selected %d targets, want 7 (2 slack + 5 vcs)", len(targets))
 	}
 
 	all, envs, err := Select([]string{"all"})

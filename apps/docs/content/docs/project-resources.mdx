@@ -34,6 +34,10 @@ Pasting a GitHub branch URL (`https://github.com/owner/repo/tree/branch`) fills 
 
 Repositories are not limited to GitHub: any Git URL the runtime can reach works as a repository resource. Self-hosted Multica can also connect self-hosted Forgejo, Gitea, or GitLab under **Settings → Code**; see [Self-hosted Git hosting](/vcs-integration).
 
+For a private HTTPS repository, paste the exact clone URL and enter a personal access token (PAT) in the separate field. No integration is required. Use the key icon next to the repository to replace or remove the token. Changes apply to new runs. To revoke access immediately, revoke the token at the Git provider.
+
+Agents and runtimes running this project's tasks can obtain the token. Limit it to this repository and grant read access for clone and fetch, adding write access only for push. For this URL, Git uses the PAT before host or GitHub App credentials. Self-hosted servers need `MULTICA_VCS_SECRET_KEY` for encryption and an updated runtime.
+
 When creating a project, you can also pick repositories directly under **Repos**. One project can link multiple GitHub repositories.
 
 A resource's `ref` sets the branch, tag, or commit that later checkouts use by default. `default_branch_hint` only gives the agent a default-branch hint and does not force a branch switch.

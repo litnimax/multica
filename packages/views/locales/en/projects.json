@@ -142,6 +142,14 @@
     }
   },
   "resources": {
+    "token_label": "Personal access token",
+    "token_optional": "Personal access token (optional)",
+    "token_add": "Add access token",
+    "token_replace": "Replace access token",
+    "token_remove": "Remove token",
+    "token_warning": "Agents working on this project’s issues can use this token. Grant only the permissions they need.",
+    "token_url_error": "Remove credentials, query parameters and fragments from the URL.",
+    "token_failed": "Couldn't save the token change.",
     "section_header": "Resources",
     "add": "Add",
     "add_repo": "GitHub repository",

@@ -75,8 +75,9 @@ func TestAmpInheritedOutputPipes(t *testing.T) {
 			}
 			if tc.captureInput {
 				got, err := os.ReadFile(inputFile)
-				if err != nil || string(got) != prompt {
-					t.Fatalf("prompt truncated after wrapper exit: got %d of %d bytes, error=%v", len(got), len(prompt), err)
+				want := ampTaskGuidance + "\n\n" + prompt
+				if err != nil || string(got) != want {
+					t.Fatalf("prompt truncated after wrapper exit: got %d of %d bytes, error=%v", len(got), len(want), err)
 				}
 			}
 			if tc.want == "failed" && (result.Output != "" || result.Error == "") {

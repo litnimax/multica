@@ -1,6 +1,7 @@
 "use client";
 
 import { useEffect, useMemo } from "react";
+import { clearWorkspaceGrants, watchWorkspaceLocks } from "../workspace/lock";
 import { ApiClient } from "../api/client";
 import { installFreezeWatchdog } from "../diagnostics/freeze-watchdog";
 import { setApiInstance, setSchemaLogger } from "../api";
@@ -173,6 +174,17 @@ export function CoreProvider({
   // server and idempotent, so mounting it here covers both apps in one place.
   useEffect(() => {
     installFreezeWatchdog();
+  }, []);
+
+  useEffect(() => {
+    const stop = watchWorkspaceLocks();
+    const unsubscribe = authStore.subscribe((next, previous) => {
+      if (next.user?.id !== previous.user?.id) clearWorkspaceGrants();
+    });
+    return () => {
+      stop?.();
+      unsubscribe();
+    };
   }, []);
 
   // Sliding session renewal, driven by use rather than by a clock. The store

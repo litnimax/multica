@@ -2403,6 +2403,27 @@
       "show_more": "Mostrar mais"
     }
   },
+  "workspace_lock": {
+    "title": "Bloqueio de tela do espaço de trabalho",
+    "shared": "Senha compartilhada",
+    "scope": "Todos neste espaço de trabalho usam a mesma senha. Ela bloqueia apenas a interface da web e do aplicativo para computador, sem criptografar os dados.",
+    "enable": "Ativar bloqueio",
+    "edit": "Editar bloqueio",
+    "disable": "Desativar bloqueio",
+    "current": "Senha de bloqueio atual",
+    "password": "Nova senha de bloqueio",
+    "confirm": "Confirmar nova senha",
+    "length": "Use de 4 a 72 bytes em UTF-8.",
+    "keep": "Deixe os dois campos da nova senha em branco para manter a senha atual.",
+    "idle": "Bloquear após inatividade",
+    "minutes": "{{value}} min",
+    "never": "Nunca",
+    "custom": "Personalizado (1–1440 min)",
+    "switch": "Bloquear ao trocar de espaço de trabalho",
+    "mismatch": "As novas senhas não coincidem.",
+    "incorrect": "A senha de bloqueio atual está incorreta.",
+    "throttled": "Muitas tentativas. Tente novamente mais tarde."
+  },
   "private_projects": {
     "title": "Projetos privados",
     "description": "Somente os membros de um projeto privado podem abri-lo. Como proprietário do espaço de trabalho, você pode ver quem está em cada um e adicionar a si mesmo quando precisar intervir.",

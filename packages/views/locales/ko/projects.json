@@ -138,6 +138,14 @@
     }
   },
   "resources": {
+    "token_label": "개인 액세스 토큰",
+    "token_optional": "개인 액세스 토큰(선택 사항)",
+    "token_add": "액세스 토큰 추가",
+    "token_replace": "액세스 토큰 교체",
+    "token_remove": "토큰 삭제",
+    "token_warning": "이 프로젝트의 작업을 맡은 에이전트가 이 토큰을 사용할 수 있습니다. 필요한 권한만 부여하세요.",
+    "token_url_error": "URL에서 인증 정보, 쿼리 매개변수 및 프래그먼트를 제거하세요.",
+    "token_failed": "토큰 변경 사항을 저장하지 못했습니다.",
     "section_header": "리소스",
     "add": "추가",
     "add_repo": "GitHub 저장소",

@@ -9,6 +9,7 @@ import (
 	"hash/fnv"
 	"io"
 	"log/slog"
+	"maps"
 	"math/rand"
 	"net"
 	"net/http"
@@ -18,6 +19,7 @@ import (
 	"path/filepath"
 	"regexp"
 	"runtime"
+	"slices"
 	"sort"
 	"strconv"
 	"strings"
@@ -3771,7 +3773,6 @@ func (d *Daemon) registerTaskRepos(workspaceID, taskID string, repos []RepoData)
 		// AND the cache already has it.
 		_, inWorkspace := ws.allowedRepoURLs[url]
 		_, inTask := ws.taskRepoURLs[url]
-		ws.taskRepoURLs[url] = struct{}{}
 		if taskID != "" {
 			if ws.taskRepoRefs[taskID] == nil {
 				ws.taskRepoRefs[taskID] = make(map[string]string, len(repos))
@@ -3790,6 +3791,12 @@ func (d *Daemon) registerTaskRepos(workspaceID, taskID string, repos []RepoData)
 				}
 			}
 		}
+		// Private project URLs belong to the active task only. Clone on demand
+		// once the credential helper can authenticate the running task.
+		if repo.projectCredential {
+			continue
+		}
+		ws.taskRepoURLs[url] = struct{}{}
 		candidates = append(candidates, repoCandidate{
 			url:     url,
 			tracked: inWorkspace || inTask,
@@ -8781,6 +8788,9 @@ func (d *Daemon) runTask(ctx context.Context, task Task, provider string, slot i
 	// in the per-workspace allowlist and the local cache, otherwise
 	// `multica repo checkout` would reject project-only URLs that aren't also
 	// bound at the workspace level.
+	for i, repo := range task.Repos {
+		task.Repos[i].projectCredential = task.ProjectRepoTokens[repo.URL] != ""
+	}
 	d.registerTaskRepos(task.WorkspaceID, task.ID, task.Repos)
 	defer d.clearTaskRepoRefs(task.WorkspaceID, task.ID)
 
@@ -9836,6 +9846,18 @@ func (d *Daemon) runTask(ctx context.Context, task Task, provider string, slot i
 		agentCustomEnv = task.Agent.CustomEnv
 	}
 	layerCustomEnvAndHermesHome(agentEnv, agentCustomEnv, env.HermesHome, d.logger)
+	if len(task.ProjectRepoTokens) > 0 {
+		count, ok := agentEnv["GIT_CONFIG_COUNT"]
+		if !ok {
+			count = os.Getenv("GIT_CONFIG_COUNT")
+		}
+		offset, _ := strconv.Atoi(count)
+		urls := slices.Sorted(maps.Keys(task.ProjectRepoTokens))
+		gitEnv := repocache.ProjectCredentialEnv(urls, projectCredentialURL(d.cfg.HealthPort), offset)
+		maps.Copy(agentEnv, gitEnv)
+		// Codex filters GIT_CONFIG_KEY_* unless explicitly authorized.
+		daemonManagedEnvKeys = append(daemonManagedEnvKeys, slices.Sorted(maps.Keys(gitEnv))...)
+	}
 	// In the user's repository, keep the runtime brief's rule files and the
 	// steering hooks file out of the agent's own `git add -A`. After custom
 	// env, which may carry its own GIT_CONFIG_* entries.
@@ -10112,6 +10134,7 @@ func (d *Daemon) runTask(ctx context.Context, task Task, provider string, slot i
 	// fields or ambient process environment. Register only for the provider
 	// execution window and always remove the credential afterwards.
 	d.registerActiveRepoCheckoutTask(agentToken, activeRepoCheckoutTask{
+		ProjectRepoTokens:    task.ProjectRepoTokens,
 		WorkspaceID:          task.WorkspaceID,
 		TaskID:               task.ID,
 		IssueID:              task.IssueID,

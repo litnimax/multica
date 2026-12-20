@@ -8,6 +8,7 @@ import (
 	"io"
 	"net"
 	"net/http"
+	"net/url"
 	"os"
 	"path/filepath"
 	"runtime"
@@ -322,6 +323,7 @@ type repoCheckoutRequest struct {
 }
 
 type activeRepoCheckoutTask struct {
+	ProjectRepoTokens    map[string]string
 	WorkspaceID          string
 	TaskID               string
 	IssueID              string
@@ -695,6 +697,7 @@ func (d *Daemon) serveHealth(ctx context.Context, ln net.Listener, startedAt tim
 	mux.HandleFunc("/storage/clean", d.storageCleanHandler())
 	mux.HandleFunc("/repo/checkout", d.repoCheckoutHandler())
 	mux.HandleFunc("/repo/git-credential", d.gitCredentialHandler())
+	mux.HandleFunc(projectCredentialPath, d.gitCredentialHandler())
 	mux.HandleFunc("/environments/start", d.environmentStartHandler())
 	mux.HandleFunc("/environments/stop", d.environmentStopHandler())
 	mux.HandleFunc("/environments/list", d.environmentListHandler())
@@ -787,7 +790,23 @@ func (d *Daemon) repoCheckoutHandler() http.HandlerFunc {
 			return
 		}
 
-		registeredURL, err := d.ensureRepoReady(r.Context(), req.WorkspaceID, req.URL)
+		var gitIdentity *repocache.GitIdentityConfig
+		registeredURL := req.URL
+		var err error
+		if activeTask.ProjectRepoTokens[req.URL] != "" {
+			// The claim binds this exact URL to the task. Never resolve it via
+			// workspace aliases, which can select a different transport or port.
+			helper := projectCredentialURL(d.cfg.HealthPort)
+			token := strings.TrimSpace(strings.TrimPrefix(r.Header.Get("Authorization"), "Bearer "))
+			ctx := repocache.WithProjectCredentials(r.Context(), req.URL, helper, token)
+			r = r.WithContext(ctx)
+			gitIdentity = &repocache.GitIdentityConfig{SourceRepoURL: req.URL, CredentialHelperURL: helper, ProjectCredentials: true}
+			if _, err = d.refreshWorkspaceRepos(ctx, req.WorkspaceID); err == nil && d.repoCache.Lookup(req.WorkspaceID, req.URL) == "" {
+				err = d.syncWorkspaceReposContext(ctx, req.WorkspaceID, []RepoData{{URL: req.URL}})
+			}
+		} else {
+			registeredURL, err = d.ensureRepoReady(r.Context(), req.WorkspaceID, req.URL)
+		}
 		if err != nil {
 			if r.Context().Err() != nil {
 				d.logger.Debug("repo checkout readiness cancelled", "url", req.URL, "error", err)
@@ -828,7 +847,6 @@ func (d *Daemon) repoCheckoutHandler() http.HandlerFunc {
 			}
 		}
 
-		var gitIdentity *repocache.GitIdentityConfig
 		effectiveGitMode := d.workspaceAgentGitIdentityMode(req.WorkspaceID)
 		if effectiveGitMode == "host" && activeTask.AgentGitIdentityMode == "bot" {
 			// When the workspace settings cache has not refreshed yet, honor the
@@ -841,7 +859,7 @@ func (d *Daemon) repoCheckoutHandler() http.HandlerFunc {
 				effectiveGitMode = "bot"
 			}
 		}
-		if effectiveGitMode == "bot" && d.client != nil {
+		if gitIdentity == nil && effectiveGitMode == "bot" && d.client != nil {
 			tokenResp, tokenErr := d.client.IssueGitHubRepoToken(r.Context(), req.WorkspaceID, req.URL)
 			if tokenErr != nil {
 				d.logger.Warn("repo checkout: failed to resolve managed GitHub App token",
@@ -983,11 +1001,14 @@ func (d *Daemon) repoCheckoutHandler() http.HandlerFunc {
 	}
 }
 
-// gitCredentialHandler responds to Git credential helper `get` requests from
-// managed Bot worktrees. It authenticates the caller with the active task's
-// MULTICA_TOKEN, parses host+path from git-credential stdin format, mints a
-// fresh single-repository GitHub App token via the server, and replies in
-// git-credential key=value format so tokens never rest on disk.
+const projectCredentialPath = "/repo/project-credential"
+
+func projectCredentialURL(port int) string {
+	return fmt.Sprintf("http://127.0.0.1:%d%s", port, projectCredentialPath)
+}
+
+// Keep the project and Bot endpoints separate: an unmatched project request
+// must never fall through to a different source of credentials.
 func (d *Daemon) gitCredentialHandler() http.HandlerFunc {
 	return func(w http.ResponseWriter, r *http.Request) {
 		if r.Method != http.MethodPost {
@@ -1008,20 +1029,37 @@ func (d *Daemon) gitCredentialHandler() http.HandlerFunc {
 			http.Error(w, "failed to read credential request", http.StatusBadRequest)
 			return
 		}
-		var host, repoPath string
+		var protocol, host, repoPath string
 		for _, line := range strings.Split(string(raw), "\n") {
 			line = strings.TrimRight(line, "\r")
 			key, val, ok := strings.Cut(line, "=")
 			if !ok {
 				continue
 			}
-			switch strings.TrimSpace(key) {
+			switch key {
+			case "protocol":
+				protocol = val
 			case "host":
-				host = strings.TrimSpace(val)
+				host = val
 			case "path":
-				repoPath = strings.TrimPrefix(strings.TrimSpace(val), "/")
+				repoPath = val
 			}
 		}
+		w.Header().Set("Cache-Control", "no-store")
+		if r.URL.Path == projectCredentialPath {
+			for raw, token := range activeTask.ProjectRepoTokens {
+				u, err := url.Parse(raw)
+				if err == nil && protocol == "https" && u.Scheme == protocol && strings.EqualFold(host, u.Host) &&
+					repoPath != "" && repoPath == strings.Trim(u.Path, "/") {
+					w.Header().Set("Content-Type", "text/plain; charset=utf-8")
+					fmt.Fprintf(w, "username=x-access-token\npassword=%s\n", token)
+					return
+				}
+			}
+			w.WriteHeader(http.StatusNoContent)
+			return
+		}
+		repoPath = strings.TrimPrefix(repoPath, "/")
 		if !strings.EqualFold(host, "github.com") || repoPath == "" {
 			w.WriteHeader(http.StatusNoContent)
 			return

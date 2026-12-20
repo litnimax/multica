@@ -115,6 +115,12 @@ func collectAmp(t *testing.T, session *Session) ([]Message, Result) {
 }
 
 func TestAmpArguments(t *testing.T) {
+	for _, custom := range [][]string{nil, {"--no-archive-after-execute"}} {
+		args, err := buildAmpArgs(ExecOptions{CustomArgs: custom}, nil)
+		if err != nil || !reflect.DeepEqual(args, []string{"--execute", "--stream-json", "--executor", "local", "--no-archive-after-execute"}) {
+			t.Fatalf("new thread args = %q, err = %v", args, err)
+		}
+	}
 	args, err := buildAmpArgs(ExecOptions{Model: "high", ResumeSessionID: "T-saved", CustomArgs: []string{
 		"--executor", "orb", "--execute=wrong prompt", "--stream-json-input", "--mode=low", "--features", "fast",
 	}}, nil)
@@ -255,7 +261,7 @@ func TestAmpExecuteProtocol(t *testing.T) {
 		t.Fatal(err)
 	}
 	wantDir, _ := filepath.EvalSymlinks(dir)
-	if got.Prompt != prompt || got.Cwd != wantDir || got.CLIPath != "owned-cli" {
+	if !strings.Contains(got.Prompt, `mode: "wait"`) || !strings.HasSuffix(got.Prompt, "\n\n"+prompt) || got.Cwd != wantDir || got.CLIPath != "owned-cli" {
 		t.Fatalf("input transport lost context: bytes=%d cwd=%q cli=%q", len(got.Prompt), got.Cwd, got.CLIPath)
 	}
 	encoded, _ := json.Marshal(messages)

@@ -2044,6 +2044,7 @@ func NewRouterWithOptions(pool *pgxpool.Pool, hub *realtime.Hub, bus *events.Bus
 				r.Group(func(r chi.Router) {
 					r.Use(middleware.RequireWorkspaceMemberFromURL(queries, "id"))
 					r.Get("/", h.GetWorkspace)
+					r.With(handler.RequireHumanActor).Post("/unlock", h.UnlockWorkspace)
 					r.With(h.RequireTrigger).Put("/pin", h.SetWorkspacePinned)
 					r.Get("/members", h.ListMembersWithUser)
 					// Paid-feature states for read-only and upgrade UI; the
@@ -2153,6 +2154,12 @@ func NewRouterWithOptions(pool *pgxpool.Pool, hub *realtime.Hub, bus *events.Bus
 				})
 				// Owner-only access
 				r.With(middleware.RequireWorkspaceRoleFromURL(queries, "id", "owner")).Delete("/", h.DeleteWorkspace)
+				r.Group(func(r chi.Router) {
+					r.Use(handler.RequireHumanActor, middleware.RequireWorkspaceRoleFromURL(queries, "id", "owner"))
+					r.Put("/lock", h.SetWorkspaceLock)
+					r.Delete("/lock", h.DeleteWorkspaceLock)
+					r.Post("/lock/recovery", h.RecoverWorkspaceLock)
+				})
 
 				// GitHub integration — connect / disconnect remain admin-only;
 				// the read-only list endpoint lives in the member-level group

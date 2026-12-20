@@ -36,14 +36,15 @@ type GitIdentityConfig struct {
 	GitHubOwner         string
 	GitHubRepo          string
 	CredentialHelperURL string
+	ProjectCredentials  bool // Use the project's credentials with host identity.
 	CoAuthorTrailer     string
 }
 
 // isolateWorktreeIdentityContext masks identity inherited from the shared cache
 // without rewriting it: other, possibly running, worktrees must not change.
 // When gitID is nil (host compatibility mode or local owner fallback), the
-// user's system/global config supplies defaults. When gitID is non-nil (Managed
-// Bot mode), worktree-private identity, credential helper, and commit trailer
+// user's system/global config supplies defaults. Project credentials preserve
+// that behavior. In Managed Bot mode, identity, helper, and commit trailer
 // files are written for both linked worktrees and isolated checkouts.
 func isolateWorktreeIdentityContext(ctx context.Context, barePath, checkoutPath string, gitID *GitIdentityConfig) error {
 	linked := isGitWorktree(checkoutPath)
@@ -85,7 +86,7 @@ func isolateWorktreeIdentityContext(ctx context.Context, barePath, checkoutPath 
 	}
 
 	var config strings.Builder
-	if gitID != nil {
+	if gitID != nil && !gitID.ProjectCredentials {
 		writeManagedGitIdentityConfig(&config, gitDir, gitID)
 		if err := writeManagedCommitTrailer(gitDir, gitID.CoAuthorTrailer); err != nil {
 			return fmt.Errorf("write worktree commit trailer: %w", err)
@@ -100,6 +101,8 @@ func isolateWorktreeIdentityContext(ctx context.Context, barePath, checkoutPath 
 	} else {
 		_ = os.Remove(filepath.Join(gitDir, commitTrailerFileName))
 		_ = os.Remove(filepath.Join(gitDir, credentialHelperFileName))
+	}
+	if linked && (gitID == nil || gitID.ProjectCredentials) {
 		out, err := runGitOutputContext(ctx, "-C", checkoutPath, "config", "--null", "--show-scope", "--includes", "--get-regexp", `^(user|author|committer)\.(name|email)$`)
 		var exitErr *exec.ExitError
 		if err != nil && !(errors.As(err, &exitErr) && exitErr.ExitCode() == 1) {
@@ -120,6 +123,15 @@ func isolateWorktreeIdentityContext(ctx context.Context, barePath, checkoutPath 
 				// Empty author/committer fields fall back to user.* in Git.
 				fmt.Fprintf(&config, "\t%s = %s\n", field, quoteGitConfig(values[section+"."+field]))
 			}
+		}
+	}
+	if gitID != nil && gitID.ProjectCredentials {
+		settings := projectCredentialSettings(gitID.SourceRepoURL, gitID.CredentialHelperURL)
+		if len(settings) == 0 {
+			return errors.New("invalid project Git credential configuration")
+		}
+		for _, setting := range settings {
+			fmt.Fprintf(&config, "[%s %s]\n\t%s = %s\n", setting.section, quoteGitConfig(setting.repoURL), setting.key, quoteGitConfig(setting.value))
 		}
 	}
 

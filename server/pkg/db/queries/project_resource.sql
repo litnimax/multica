@@ -25,16 +25,17 @@ FOR UPDATE;
 
 -- name: CreateProjectResource :one
 INSERT INTO project_resource (
-    project_id, workspace_id, resource_type, resource_ref, label, position, created_by
+    project_id, workspace_id, resource_type, resource_ref, label, position, created_by, access_token_encrypted
 ) VALUES (
-    $1, $2, $3, $4, $5, $6, $7
+    $1, $2, $3, $4, $5, $6, $7, $8
 ) RETURNING *;
 
 -- name: UpdateProjectResource :one
 UPDATE project_resource
 SET resource_ref = $2,
     label        = $3,
-    position     = $4
+    position     = $4,
+    access_token_encrypted = $5
 WHERE id = $1
 RETURNING *;
 

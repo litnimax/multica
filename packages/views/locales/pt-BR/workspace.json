@@ -1,4 +1,22 @@
 {
+  "lock": {
+    "title": "Espaço de trabalho bloqueado",
+    "password": "Senha do espaço de trabalho",
+    "unlock": "Desbloquear",
+    "wrong": "Senha ou código incorreto",
+    "failed": "Não foi possível verificar. Tente novamente.",
+    "limited": "Muitas tentativas. Tente novamente mais tarde.",
+    "switchWorkspace": "Trocar espaço de trabalho",
+    "lockNow": "Bloquear espaço de trabalho",
+    "forgot": "Esqueceu a senha?",
+    "sendCode": "Receber um código por e-mail",
+    "code": "Código de verificação por e-mail",
+    "reset": "Desativar o bloqueio do espaço de trabalho",
+    "recoveryHint": "Confirme seu e-mail para remover a senha para todos.",
+    "back": "Voltar",
+    "signOut": "Sair",
+    "sent": "Confira o código de verificação no seu e-mail."
+  },
   "create_form": {
     "name_label": "Nome do espaço de trabalho",
     "name_placeholder": "Meu espaço de trabalho",

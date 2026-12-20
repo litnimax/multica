@@ -142,6 +142,14 @@
     }
   },
   "resources": {
+    "token_label": "Jeton d’accès personnel",
+    "token_optional": "Jeton d’accès personnel (facultatif)",
+    "token_add": "Ajouter un jeton d’accès",
+    "token_replace": "Remplacer le jeton d’accès",
+    "token_remove": "Supprimer le jeton",
+    "token_warning": "Les agents qui travaillent sur les tâches de ce projet peuvent utiliser ce jeton. Accordez uniquement les autorisations nécessaires.",
+    "token_url_error": "Retirez les identifiants, les paramètres de requête et les fragments de l’URL.",
+    "token_failed": "Impossible d’enregistrer la modification du jeton.",
     "section_header": "Ressources",
     "add": "Ajouter",
     "add_repo": "Dépôt GitHub",

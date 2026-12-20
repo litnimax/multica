@@ -186,7 +186,7 @@ export interface CreateProjectRequest {
   workflow_id?: string | null;
   // Resources to attach in the same transaction as the project. Server returns
   // 4xx (and rolls back) if any one is invalid or duplicate.
-  resources?: CreateProjectResourceRequest[];
+  resources?: (CreateProjectResourceRequest & { access_token?: never })[];
 }
 
 export interface UpdateProjectRequest {
@@ -262,7 +262,8 @@ export interface ProjectResource {
   id: string;
   project_id: string;
   workspace_id: string;
-  resource_type: ProjectResourceType;
+  resource_type: ProjectResourceType | "unknown";
+  has_access_token?: boolean;
   resource_ref: ProjectResourceRef;
   label: string | null;
   position: number;
@@ -271,6 +272,7 @@ export interface ProjectResource {
 }
 
 export interface CreateProjectResourceRequest {
+  access_token?: string;
   resource_type: ProjectResourceType;
   resource_ref: ProjectResourceRef;
   label?: string;
@@ -281,6 +283,9 @@ export interface CreateProjectResourceRequest {
 // Sending only the field(s) you want to change is fine — the server merges
 // the request body with the existing row, including resource_ref shortcuts.
 export interface UpdateProjectResourceRequest {
+  /** Omit to preserve, send an empty string to remove. */
+  access_token?: string;
+  expected_url?: string;
   resource_ref?: ProjectResourceRef;
   label?: string | null;
   position?: number;

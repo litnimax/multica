@@ -47,6 +47,10 @@ import (
 // and breaks CI environments where the runner UID differs from the
 // directory owner.
 func gitEnv() []string {
+	return gitEnvWithCredentials(nil)
+}
+
+func gitEnvWithCredentials(creds *projectCredentials) []string {
 	base := os.Environ()
 
 	// Find the existing GIT_CONFIG_COUNT so we append at the next index
@@ -61,6 +65,14 @@ func gitEnv() []string {
 		}
 	}
 
+	if creds != nil {
+		for _, setting := range creds.settings {
+			idx := strconv.Itoa(existing)
+			base = append(base, "GIT_CONFIG_KEY_"+idx+"="+setting.configKey(), "GIT_CONFIG_VALUE_"+idx+"="+setting.value)
+			existing++
+		}
+		base = append(base, "MULTICA_TOKEN="+creds.taskToken)
+	}
 	idx := strconv.Itoa(existing)
 	return append(base,
 		"GIT_TERMINAL_PROMPT=0",
@@ -89,11 +101,19 @@ var agentGitExcludePatterns = []string{
 const repoCacheGitTimeout = 10 * time.Minute
 
 func newGitCommand(args ...string) *exec.Cmd {
+	return newGitCommandContext(context.Background(), args...)
+}
+
+func newGitCommandContext(ctx context.Context, args ...string) *exec.Cmd {
+	creds, _ := ctx.Value(projectCredentialsKey{}).(*projectCredentials)
 	cmd := exec.Command("git", args...)
 	// A daemon can outlive the checkout it was launched from. Run Git from the
 	// filesystem root instead of inheriting a cwd that may have been deleted.
 	cmd.Dir = filepath.VolumeName(os.TempDir()) + string(os.PathSeparator)
-	cmd.Env = gitEnv()
+	cmd.Env = gitEnvWithCredentials(creds)
+	if creds != nil && len(creds.settings) == 0 {
+		cmd.Err = errors.New("invalid project Git credential configuration")
+	}
 	return cmd
 }
 
@@ -109,7 +129,7 @@ func runGitCombinedOutputWithTimeoutContext(parent context.Context, timeout time
 	ctx, cancel := context.WithTimeout(parent, timeout)
 	defer cancel()
 
-	cmd := newGitCommand(args...)
+	cmd := newGitCommandContext(ctx, args...)
 	out, err := processtree.CombinedOutput(ctx, cmd, 5*time.Second)
 	if ctx.Err() == context.DeadlineExceeded {
 		return out, fmt.Errorf("git command timed out after %s: %w", timeout, ctx.Err())
@@ -133,7 +153,7 @@ func runGitOutputWithTimeoutContext(parent context.Context, timeout time.Duratio
 	ctx, cancel := context.WithTimeout(parent, timeout)
 	defer cancel()
 
-	cmd := newGitCommand(args...)
+	cmd := newGitCommandContext(ctx, args...)
 	out, err := processtree.Output(ctx, cmd, 5*time.Second)
 	if ctx.Err() == context.DeadlineExceeded {
 		return out, fmt.Errorf("git command timed out after %s: %w", timeout, ctx.Err())
@@ -153,7 +173,7 @@ func runGitWithTimeoutContext(parent context.Context, timeout time.Duration, arg
 	ctx, cancel := context.WithTimeout(parent, timeout)
 	defer cancel()
 
-	cmd := newGitCommand(args...)
+	cmd := newGitCommandContext(ctx, args...)
 	err := processtree.Run(ctx, cmd, 5*time.Second)
 	if ctx.Err() == context.DeadlineExceeded {
 		return fmt.Errorf("git command timed out after %s: %w", timeout, ctx.Err())

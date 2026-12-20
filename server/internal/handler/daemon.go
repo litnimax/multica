@@ -4650,6 +4650,15 @@ func (h *Handler) buildClaimedTaskResponse(r *http.Request, task *db.AgentTaskQu
 		}
 	}
 
+	if len(resp.ProjectRepoTokens) > 0 && !requestHasClientCapability(r, protocol.DaemonCapabilityProjectRepoTokensV1) {
+		return resp, nil, nil, 0, 0, h.failClaimedTaskBeforeLaunch(
+			r.Context(), task,
+			"Update the Multica runtime to use this project's repository access tokens.",
+			taskfailure.ReasonAgentRuntimeVersionUnsupported,
+			"error_project_repo_tokens_unsupported", http.StatusConflict, "runtime does not support project repository tokens",
+		)
+	}
+
 	// Last gate before dispatch: refuse to hand a worktree-mode local_directory
 	// task to a daemon that cannot implement the mode.
 	//

@@ -41,6 +41,7 @@ import { WorkspaceTrialNotices } from "@multica/views/billing";
 import { WhatsNewDeck } from "@multica/views/whats-new";
 import { WorkspaceSlugProvider, paths, useCurrentWorkspace } from "@multica/core/paths";
 import { workspaceListOptions } from "@multica/core/workspace";
+import { WorkspaceLockGate, useScreenLocked } from "@multica/views/workspace/lock";
 import {
   useNavigation,
   type LinkClickIntent,
@@ -299,6 +300,7 @@ function DesktopAppMenuBridge({
   const shell = useAppShell();
   const toggleNav = shell?.toggleNav ?? toggleSidebar;
   const navigation = useNavigation();
+  const locked = useScreenLocked();
   const workspace = useCurrentWorkspace();
   const guestRef = useRef(false);
   if (!workspace?.id) guestRef.current = false;
@@ -308,6 +310,7 @@ function DesktopAppMenuBridge({
   depsRef.current = { navigation, toggleNav, workspacePaths, onOpenDaemonLogs };
 
   useEffect(() => {
+    if (locked) return;
     return window.desktopAPI.onAppMenuCommand?.((command: AppMenuCommand) => {
       const isGuest = guestRef.current;
       const {
@@ -398,7 +401,7 @@ function DesktopAppMenuBridge({
           return;
       }
     });
-  }, []);
+  }, [locked]);
 
   return workspace?.id ? (
     <DesktopGuestRoleSync workspaceId={workspace.id} guestRef={guestRef} />
@@ -412,7 +415,7 @@ function DesktopAppMenuBridge({
  */
 function DesktopTrayTasksBridge({ slug }: { slug: string }) {
   const workspace = useCurrentWorkspace();
-  const wsId = workspace?.id ?? "";
+  const wsId = useScreenLocked() ? "" : workspace?.id ?? "";
   const [localDaemonId, setLocalDaemonId] = useState<string | null>(null);
 
   useEffect(() => {
@@ -508,6 +511,19 @@ function DesktopDaemonLogsDialog({
 }
 
 export function DesktopShell() {
+  const activeSlug = useTabStore((state) => state.activeWorkspaceSlug);
+  const { data: workspaces } = useQuery(workspaceListOptions());
+  const activeWorkspace = workspaces?.find((ws) => ws.slug === activeSlug);
+  return (
+    <DesktopNavigationProvider>
+      <WorkspaceLockGate workspace={activeWorkspace}>
+        <DesktopWorkspace />
+      </WorkspaceLockGate>
+    </DesktopNavigationProvider>
+  );
+}
+
+function DesktopWorkspace() {
   useInternalLinkHandler();
   useNativeNavigationGestures();
   useNavigationInputBindings();
@@ -546,7 +562,7 @@ export function DesktopShell() {
   const renderedPathname = useRenderedRouteStore((s) => s.pathname);
 
   return (
-    <DesktopNavigationProvider>
+    <>
       {/* WorkspaceSlugProvider accepts null — components that need slug
           use useWorkspaceSlug() (nullable) or useRequiredWorkspaceSlug()
           (throws). TabContent MUST always render so the tab router can
@@ -628,6 +644,6 @@ export function DesktopShell() {
         />
         <WindowOverlay />
       </WorkspaceSlugProvider>
-    </DesktopNavigationProvider>
+    </>
   );
 }

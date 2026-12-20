@@ -72,6 +72,7 @@ vi.mock("@tanstack/react-query", () => ({
 vi.mock("@multica/core/projects", () => ({
   projectResourcesOptions: () => ({ queryKey: ["project-resources"], queryFn: vi.fn() }),
   useCreateProjectResource: () => ({ mutateAsync: state.createMock, isPending: false }),
+  useSaveRepositoryToken: () => vi.fn(),
   useUpdateProjectResource: () => ({ mutateAsync: state.updateMock }),
   useDeleteProjectResource: () => ({ mutateAsync: vi.fn() }),
 }));

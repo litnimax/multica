@@ -1,6 +1,7 @@
 import { useEffect } from "react";
 import { useLocation } from "react-router-dom";
 import { useTabPresentation } from "@multica/views/layout";
+import { useScreenLocked } from "@multica/views/workspace/lock";
 
 /**
  * Desktop's writer of document.title (the OS window title); shared pages only
@@ -13,10 +14,11 @@ import { useTabPresentation } from "@multica/views/layout";
 export function DocumentTitleSync() {
   const { pathname, search } = useLocation();
   const { title } = useTabPresentation(pathname + search);
+  const locked = useScreenLocked();
 
   useEffect(() => {
-    document.title = title;
-  }, [title]);
+    if (!locked) document.title = title;
+  }, [locked, title]);
 
   return null;
 }

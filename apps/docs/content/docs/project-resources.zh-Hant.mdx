@@ -34,6 +34,10 @@ import { LocalDirModeDemo } from "@/components/demos/local-dir-mode-demo";
 
 倉庫不限於 GitHub：任何執行時能訪問的 Git URL 都可以作為倉庫資源。自部署的 Multica 還可以在 **設定 → 程式碼** 連線自託管的 Forgejo、Gitea 或 GitLab，見[自託管 Git 程式碼託管](/vcs-integration)。
 
+私有 HTTPS 倉庫無需設定整合。貼上完整的複製 URL，並在獨立欄位輸入個人存取權杖（PAT）。按一下倉庫旁的鑰匙圖示即可更換或移除權杖，變更會從下次執行起生效。如需立即撤銷，請在 Git 代管平台上撤銷權杖。
+
+執行本專案任務的 AI 代理和執行時都能取得權杖。請將權限限制在該倉庫內，`clone` 和 `fetch` 只需讀取權限，只有 `push` 才需要寫入權限。對於這個 URL，Git 優先使用 PAT，而非本機或 GitHub App 的認證資訊。自部署時，請設定 `MULTICA_VCS_SECRET_KEY` 用於加密，並更新執行時。
+
 建立專案時，也可以直接在 **Repos** 中選擇倉庫。一個專案可以關聯多個 GitHub 倉庫。
 
 資源中的 `ref` 可以指定後續 checkout 預設使用的分支、tag 或 commit。`default_branch_hint` 只向 AI 代理提供預設分支提示，不會強制切換分支。

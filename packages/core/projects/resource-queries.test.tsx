@@ -15,6 +15,7 @@ import {
   projectResourcesOptions,
   useCreateProjectResource,
   useDeleteProjectResource,
+  useSaveRepositoryToken,
   useUpdateProjectResource,
 } from "./resource-queries";
 
@@ -64,6 +65,7 @@ describe("useDeleteProjectResource", () => {
       () => ({
         remove: useDeleteProjectResource("ws1", "p1"),
         create: useCreateProjectResource("ws1", "p1"),
+        saveToken: useSaveRepositoryToken("ws1", "p1"),
         update: useUpdateProjectResource("ws1", "p1"),
       }),
       {
@@ -97,6 +99,23 @@ describe("useDeleteProjectResource", () => {
   afterEach(() => {
     qc.clear();
     vi.restoreAllMocks();
+  });
+
+  it("keeps repository credentials out of query and mutation caches", async () => {
+    const { result } = hooks();
+    const ref = { url: "https://example.org/team/repo" };
+    qc.setQueryData(key, list(a));
+    createResource.mockResolvedValue({ ...b, has_access_token: true });
+    updateResource.mockResolvedValue({ ...b, has_access_token: false });
+    expect(await result.current.saveToken(ref, "test-secret")).toBe(true);
+    expect(createResource).toHaveBeenCalledWith("p1", {
+      resource_type: "github_repo", resource_ref: ref, access_token: "test-secret",
+    });
+    expect(await result.current.saveToken({ id: b.id, url: ref.url }, "")).toBe(true);
+    expect(updateResource).toHaveBeenCalledWith("p1", b.id, { access_token: "", expected_url: ref.url });
+    expect(qc.getMutationCache().getAll()).toHaveLength(0);
+    expect(qc.getQueryState(key)?.isInvalidated).toBe(true);
+    expect(qc.getQueryData(key)).toEqual(list(a));
   });
 
   it.each([
@@ -136,7 +155,7 @@ describe("useDeleteProjectResource", () => {
       await act(async () => {
         if (operation === "create") {
           const mutation = result.current.create.mutateAsync({
-            resource_type: c.resource_type,
+            resource_type: "github_repo",
             resource_ref: c.resource_ref,
           });
           success.resolve(c);

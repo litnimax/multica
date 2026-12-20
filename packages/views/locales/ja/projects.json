@@ -138,6 +138,14 @@
     }
   },
   "resources": {
+    "token_label": "個人アクセストークン",
+    "token_optional": "個人アクセストークン（任意）",
+    "token_add": "アクセストークンを追加",
+    "token_replace": "アクセストークンを置き換える",
+    "token_remove": "トークンを削除",
+    "token_warning": "このプロジェクトのタスクを担当するエージェントがこのトークンを使用できます。必要な権限のみを付与してください。",
+    "token_url_error": "URL から認証情報、クエリパラメータ、フラグメントを削除してください。",
+    "token_failed": "トークンの変更を保存できませんでした。",
     "section_header": "リソース",
     "add": "追加",
     "add_repo": "GitHub リポジトリ",

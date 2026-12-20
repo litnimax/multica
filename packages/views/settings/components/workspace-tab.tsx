@@ -48,6 +48,7 @@ import { AvatarUploadControl } from "../../common/avatar-upload-control";
 import { useNavigation } from "../../navigation";
 import { DeleteWorkspaceDialog } from "./delete-workspace-dialog";
 import { PrivateProjectsSection } from "./private-projects-section";
+import { WorkspaceLockSettings } from "./workspace-lock-settings";
 import { useT } from "../../i18n";
 import {
   SettingsCard,
@@ -490,6 +491,9 @@ export function WorkspaceTab() {
         </SettingsCard>
       </SettingsSection>
 
+      {membersFetched && isOwner ? (
+        <WorkspaceLockSettings key={`${workspace.id}:${workspace.lock?.version}`} workspace={workspace} />
+      ) : null}
       {membersFetched && isOwner ? <PrivateProjectsSection /> : null}
 
       {/* Danger Zone — gated on the member query settling so the owner-only

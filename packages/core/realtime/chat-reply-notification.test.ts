@@ -59,6 +59,14 @@ describe("chat reply OS notifications", () => {
     });
   });
 
+  it("hides protected reply content while retaining its click destination", async () => {
+    qc.setQueryData(workspaceKeys.list(), [{ ...workspaces[0], name: "One", lock: { version: "v1" } }]);
+    await notify(reply());
+    expect(showNotification).toHaveBeenCalledWith({
+      slug: "workspace-a", itemId: "chat:message-1", chatSessionId: "session-1", title: "One", body: "",
+    });
+  });
+
   it("does not generate inbox side effects", async () => {
     const invalidate = vi.spyOn(qc, "invalidateQueries");
     await notify(reply());

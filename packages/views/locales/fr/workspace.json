@@ -1,4 +1,22 @@
 {
+  "lock": {
+    "title": "Espace de travail verrouillé",
+    "password": "Mot de passe de l'espace de travail",
+    "unlock": "Déverrouiller",
+    "wrong": "Mot de passe ou code incorrect",
+    "failed": "Échec de la vérification. Réessayez.",
+    "limited": "Trop de tentatives. Réessayez plus tard.",
+    "switchWorkspace": "Changer d'espace de travail",
+    "lockNow": "Verrouiller l'espace de travail",
+    "forgot": "Mot de passe oublié ?",
+    "sendCode": "Recevoir un code par e-mail",
+    "code": "Code de vérification reçu par e-mail",
+    "reset": "Désactiver le verrouillage de l'espace de travail",
+    "recoveryHint": "Confirmez votre adresse e-mail pour supprimer le mot de passe pour tout le monde.",
+    "back": "Retour",
+    "signOut": "Se déconnecter",
+    "sent": "Consultez vos e-mails pour obtenir le code de vérification."
+  },
   "create_form": {
     "name_label": "Nom de l'espace de travail",
     "name_placeholder": "Mon espace de travail",

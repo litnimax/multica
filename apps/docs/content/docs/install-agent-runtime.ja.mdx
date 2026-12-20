@@ -88,6 +88,8 @@ Multica は現在、次のコマンドを検出します。
 <Accordions type="multiple">
 <Accordion title="Amp" id="amp">
 
+Multica は新しいスレッドを再開できるように `--no-archive-after-execute` を付けます。実行終了時にバックグラウンド処理がキャンセルされることがあるため、独立した `Task` を `mode: "wait"` で並列に呼び出し、すべての結果を待ってから回答するよう Amp に指示します。
+
 デーモンを実行するマシンに最新の [Amp CLI](https://ampcode.com/docs/cli) をインストールしてください。Amp は macOS、Linux、および WSL 経由の Windows に対応しています（Windows では WSL 内でデーモンを起動してください）。公式の非対話実行ガイドに従い、デーモンまたはエージェントの環境に Amp のアクセストークン `AMP_API_KEY` を設定します。対話ログインや保存済みログインセッションだけでは本アダプターでは起動できません。認証情報はプロンプトやカスタム引数に含めないでください。
 
 検出後、エージェント作成時に Amp ランタイムを選んでタスクを割り当てます。`MULTICA_AMP_PATH` で実行ファイルを上書きできます。モデル欄を空にすると Amp の既定が使われ、`high` のような Amp の **モード** を指定することもできます。`MULTICA_AMP_MODEL` でデーモンの既定モードを設定でき、基盤モデルは Amp が管理します。`MULTICA_AMP_ARGS` とエージェントのカスタム引数は `--settings-file`、`--features`、`--fast`、`--plugin-ready-timeout <秒>`、`--timings`、`--visibility`、`--label`、`--no-archive-after-execute` を受け付けます。

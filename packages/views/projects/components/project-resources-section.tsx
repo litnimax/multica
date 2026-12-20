@@ -1,12 +1,13 @@
 "use client";
 
-import { useMemo, useRef, useState } from "react";
+import { useId, useMemo, useRef, useState } from "react";
 import { useQuery } from "@tanstack/react-query";
 import {
   Copy,
   FolderGit,
   FolderOpen,
   GitBranch,
+  KeyRound,
   Laptop,
   Link2,
   Monitor,
@@ -22,6 +23,7 @@ import {
   projectResourcesOptions,
   useCreateProjectResource,
   useDeleteProjectResource,
+  useSaveRepositoryToken,
   useUpdateProjectResource,
 } from "@multica/core/projects";
 import { splitGithubUrlRef } from "@multica/core/github";
@@ -153,6 +155,23 @@ function looksLikeRepoUrl(value: string): boolean {
   const at = trimmed.indexOf("@");
   if (at >= colon) return false;
   return at + 1 < colon;
+}
+
+function supportsRepositoryToken(url: string) {
+  // Check the original path before URL can normalize dot segments or empty credentials.
+  const path = /^https:\/\/[^/@?#*\\\s]+\/([^?#*\\\s]+)$/i.exec(url)?.[1];
+  if (!path || !URL.canParse(url)) return false;
+  try {
+    const decoded = decodeURIComponent(path).replace(/\/$/, "");
+    return !/[\\*\p{Cc}]/u.test(decoded) &&
+      decoded.split("/").every((part) => part !== "" && part !== "." && part !== "..");
+  } catch {
+    return false;
+  }
+}
+
+function hasUnsafeHttpUrl(url: string) {
+  return /^https?:\/\//i.test(url) && /[?#]|^https?:\/\/[^/]*@/i.test(url);
 }
 
 const readOnlyChipClassName =
@@ -329,6 +348,7 @@ function AddResourceMenu({
 }) {
   const { t } = useT("projects");
   const createResource = useCreateProjectResource(wsId, projectId);
+  const saveToken = useSaveRepositoryToken(wsId, projectId);
   const [anchor, setAnchor] = useState<HTMLButtonElement | null>(null);
   const [repoOpen, setRepoOpen] = useState(false);
   // The menu hands focus back to its trigger as it closes, which would pull
@@ -351,18 +371,24 @@ function AddResourceMenu({
         ? t(($) => $.resources.add_local_exists)
         : null;
 
-  const attachRepo = async (url: string, ref?: string) => {
+  const attachRepo = async (url: string, ref?: string, token?: string) => {
+    const target = ref ? { url, ref } : { url };
     try {
-      await createResource.mutateAsync({
-        resource_type: "github_repo",
-        // Omit the key entirely when empty rather than sending "": an absent
-        // ref is what "use the default branch" looks like on the wire.
-        resource_ref: ref ? { url, ref } : { url },
-      });
+      if (token) {
+        if (!supportsRepositoryToken(url)) return;
+        if (!(await saveToken(target, token))) {
+          toast.error(t(($) => $.resources.token_failed));
+          setRepoOpen(false);
+          return;
+        }
+      } else {
+        await createResource.mutateAsync({ resource_type: "github_repo", resource_ref: target });
+      }
       toast.success(t(($) => $.resources.toast_attached));
       setRepoOpen(false);
     } catch (err) {
-      toast.error(errorMessage(err, t(($) => $.resources.toast_attach_failed)));
+      const fallback = t(($) => $.resources.toast_attach_failed);
+      toast.error(token ? fallback : errorMessage(err, fallback));
     }
   };
 
@@ -713,7 +739,14 @@ function GithubRepoRow({
           <TooltipContent side="top">{ref.url}</TooltipContent>
         </Tooltip>
       }
-      chip={<GithubRefChip resource={resource} readOnly={readOnly} />}
+      chip={
+        <>
+          <GithubRefChip resource={resource} readOnly={readOnly} />
+          {!readOnly && supportsRepositoryToken(ref.url) && (
+            <RepositoryTokenChip key={ref.url} resource={resource} />
+          )}
+        </>
+      }
       aside={liveDescription ? <span className="truncate">{liveDescription}</span> : undefined}
       menu={
         readOnly ? undefined : (
@@ -875,13 +908,16 @@ function AddRepositoryPanel({
   workspaceRepos: { url: string; description?: string | null }[];
   attachedUrls: Set<string>;
   busy: boolean;
-  onAttach: (url: string, ref?: string) => Promise<void>;
+  onAttach: (url: string, ref?: string, token?: string) => Promise<void>;
 }) {
   const { t } = useT("projects");
   const [query, setQuery] = useState("");
   const [ref, setRef] = useState("");
+  const [token, setToken] = useState("");
   const [submitting, setSubmitting] = useState(false);
   const isUrl = looksLikeRepoUrl(query);
+  const canUseToken = supportsRepositoryToken(query.trim());
+  const unsafeUrl = hasUnsafeHttpUrl(query.trim());
   const refInvalid = isUrl && githubRefHasError(ref);
 
   // Someone who wants a branch copies it out of the address bar, so a pasted
@@ -889,6 +925,7 @@ function AddRepositoryPanel({
   // whole as a clone URL that does not exist. Changing the URL also replaces
   // the branch field, so a plain clone URL cannot inherit the previous ref.
   const handleQueryChange = (next: string) => {
+    setToken("");
     if (!looksLikeRepoUrl(next)) {
       setQuery(next);
       setRef("");
@@ -901,10 +938,10 @@ function AddRepositoryPanel({
 
   const submitUrl = async () => {
     const url = query.trim();
-    if (!url || refInvalid || submitting) return;
+    if (!url || unsafeUrl || refInvalid || submitting || busy) return;
     setSubmitting(true);
     try {
-      await onAttach(url, ref.trim() || undefined);
+      await onAttach(url, ref.trim() || undefined, canUseToken ? token.trim() : undefined);
     } finally {
       setSubmitting(false);
     }
@@ -923,6 +960,7 @@ function AddRepositoryPanel({
         <input
           type="text"
           value={query}
+          disabled={submitting}
           autoFocus
           onChange={(e) => handleQueryChange(e.target.value)}
           onKeyDown={(e) => {
@@ -948,10 +986,14 @@ function AddRepositoryPanel({
             onChange={setRef}
             onSubmit={() => void submitUrl()}
           />
+          {unsafeUrl && <InlineError message={t(($) => $.resources.token_url_error)} />}
+          {canUseToken && (
+            <RepositoryTokenField value={token} onChange={setToken} onSubmit={submitUrl} optional />
+          )}
           <Button
             size="sm"
             className="w-full"
-            disabled={refInvalid || submitting || busy}
+            disabled={unsafeUrl || refInvalid || submitting || busy}
             onClick={() => void submitUrl()}
           >
             <Plus />
@@ -972,7 +1014,7 @@ function AddRepositoryPanel({
             )}
             {filtered.map((repo) => {
               const isAttached = attachedUrls.has(repo.url);
-              const isDisabled = isAttached || busy;
+              const isDisabled = isAttached || busy || hasUnsafeHttpUrl(repo.url.trim());
               return (
                 // aria-disabled instead of `disabled` so hover still reaches
                 // the tooltip trigger on attached rows (browsers suppress
@@ -1020,6 +1062,102 @@ function AddRepositoryPanel({
   );
 }
 
+
+function RepositoryTokenField({ value, onChange, onSubmit, optional = false }: {
+  value: string;
+  onChange: (value: string) => void;
+  onSubmit: () => void;
+  optional?: boolean;
+}) {
+  const { t } = useT("projects");
+  const id = useId();
+  return (
+    <div className="space-y-1">
+      <label htmlFor={id} className="text-caption font-medium">
+        {optional ? t(($) => $.resources.token_optional) : t(($) => $.resources.token_label)}
+      </label>
+      <input
+        id={id}
+        type="password"
+        autoComplete="new-password"
+        spellCheck={false}
+        aria-describedby={`${id}-hint`}
+        value={value}
+        onChange={(event) => onChange(event.target.value)}
+        onKeyDown={(event) => {
+          if (event.key === "Enter") {
+            event.preventDefault();
+            onSubmit();
+          }
+        }}
+        className="h-8 w-full rounded-md border bg-transparent px-2 text-caption outline-none focus-visible:ring-1 focus-visible:ring-ring"
+      />
+      <p id={`${id}-hint`} className="text-micro text-muted-foreground">
+        {t(($) => $.resources.token_warning)}
+      </p>
+    </div>
+  );
+}
+
+function RepositoryTokenChip({ resource }: { resource: GithubResource }) {
+  const { t } = useT("projects");
+  const saveToken = useSaveRepositoryToken(resource.workspace_id, resource.project_id);
+  const [open, setOpen] = useState(false);
+  const [token, setToken] = useState("");
+  const [saving, setSaving] = useState(false);
+  const label = resource.has_access_token
+    ? t(($) => $.resources.token_replace)
+    : t(($) => $.resources.token_add);
+
+  const save = async (remove = false) => {
+    if (saving || (!remove && !token.trim())) return;
+    setSaving(true);
+    try {
+      const target = { id: resource.id, url: resource.resource_ref.url };
+      if (await saveToken(target, remove ? "" : token.trim())) {
+        setToken("");
+        setOpen(false);
+      } else {
+        toast.error(t(($) => $.resources.token_failed));
+      }
+    } catch {
+      toast.error(t(($) => $.resources.token_failed));
+    } finally {
+      setSaving(false);
+    }
+  };
+
+  return (
+    <Popover open={open} onOpenChange={(next) => {
+      if (saving) return;
+      setOpen(next);
+      setToken("");
+    }}>
+      <TooltipHint label={label}>
+        <PopoverTrigger render={
+          <button type="button" aria-label={label} className={cn(chipClassName, resource.has_access_token && "text-foreground")}>
+            <KeyRound className="size-3" />
+            {resource.has_access_token && "PAT"}
+          </button>
+        } />
+      </TooltipHint>
+      <PopoverContent align="start" className="w-72 gap-3 p-3">
+        <p className="break-all text-caption text-muted-foreground">{resource.resource_ref.url}</p>
+        <RepositoryTokenField value={token} onChange={setToken} onSubmit={() => void save()} />
+        <div className="flex flex-wrap justify-end gap-1.5">
+          {resource.has_access_token && (
+            <Button size="sm" variant="ghost" className="mr-auto text-destructive" disabled={saving} onClick={() => void save(true)}>
+              {t(($) => $.resources.token_remove)}
+            </Button>
+          )}
+          <Button size="sm" disabled={saving || !token.trim()} onClick={() => void save()}>
+            {t(($) => $.resources.ref_save)}
+          </Button>
+        </div>
+      </PopoverContent>
+    </Popover>
+  );
+}
 
 /**
  * The branch a repository's tasks start from, editable in place.

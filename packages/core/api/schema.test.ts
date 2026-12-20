@@ -26,6 +26,14 @@ afterEach(() => {
 // app in past incidents. The contract is: a malformed response degrades to
 // an empty/safe shape, never throws into React.
 describe("ApiClient schema fallback", () => {
+  it("keeps malformed policies closed and rejects malformed unlocks", async () => {
+    const client = new ApiClient("https://api.example.test");
+    stubFetchJson([{ id: "one", slug: "one", name: "One", created_at: "today", lock: { version: 2 } }]);
+    expect((await client.listWorkspaces())[0]?.lock?.lock_on_switch).toBe(true);
+    stubFetchJson({ unlocked: true });
+    expect((await client.unlockWorkspace("one", "test")).version).toBe("");
+  });
+
   describe("workspace pin responses", () => {
     it("defaults missing or malformed pinned_at to null and falls back on malformed lists", async () => {
       const ws = { id: "ws-1", name: "One", slug: "one", description: null, context: null, settings: {}, repos: [], issue_prefix: "ONE", avatar_url: null, created_at: "2026-01-01", updated_at: "2026-01-01" };

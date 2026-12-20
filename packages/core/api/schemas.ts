@@ -85,6 +85,7 @@ import type {
   IssueUnread,
   Label,
   Project,
+  ProjectResource,
   ProjectProgressDetail,
   ProjectActivityPage,
   ListProjectsResponse,
@@ -1908,6 +1909,49 @@ export const ListProjectsResponseSchema = z.object({
   projects: z.array(ProjectSchema).default([]),
   total: z.number().default(0),
 }).loose();
+
+// Strip write-only fields before the resource reaches the query cache.
+const resourceBase = z.object({
+  id: z.string(),
+  workspace_id: z.string().catch(""),
+  project_id: z.string().catch(""),
+  has_access_token: z.boolean().catch(false),
+  label: z.string().nullable().catch(null),
+  position: z.number().catch(0),
+  created_at: z.string().catch(""),
+  created_by: z.string().nullable().catch(null),
+});
+export const ProjectResourceSchema = z.union([
+  resourceBase.extend({
+    resource_type: z.literal("github_repo"),
+    resource_ref: z.object({
+      url: z.string(),
+      ref: z.string().optional().catch(undefined),
+      default_branch_hint: z.string().optional().catch(undefined),
+      sparse_paths: z.array(z.string()).optional().catch(undefined),
+    }),
+  }),
+  resourceBase.extend({
+    resource_type: z.literal("local_directory"),
+    resource_ref: z.object({
+      local_path: z.string(), daemon_id: z.string(),
+      label: z.string().optional().catch(undefined),
+      execution_mode: z.enum(["in_place", "worktree"]).optional().catch(undefined),
+    }),
+  }),
+  resourceBase.extend({
+    resource_type: z.literal("unknown").catch("unknown"),
+    resource_ref: z.object({}).catch({}),
+  }),
+]);
+export const EMPTY_PROJECT_RESOURCE: ProjectResource = {
+  id: "", workspace_id: "", project_id: "", resource_type: "unknown", resource_ref: {},
+  label: null, position: 0, created_at: "", created_by: null, has_access_token: false,
+};
+export const ListProjectResourcesResponseSchema = z.object({
+  resources: z.array(ProjectResourceSchema).default([]),
+  total: z.number().catch(0),
+});
 
 export const ProjectProgressDetailSchema = z.object({
   progress: ProjectProgressSchema,
@@ -5481,10 +5525,15 @@ export const EMPTY_TEAM_APP_IMPACT: TeamAppImpact = {
   pending_requests: 0,
 };
 
-// Only `pinned_at` is new here; every other field keeps its pre-schema
-// leniency so one odd workspace can never empty the whole switcher.
+export const WorkspaceUnlockSchema = z.object({ version: z.string().min(1) });
+
 export const WorkspaceListItemSchema = z.object({
   id: z.string(),
+  // Missing on older servers. An unrecognized policy stays locked until refreshed.
+  lock: WorkspaceUnlockSchema.extend({
+    idle_timeout_minutes: z.number().int().min(0).max(1440).catch(15),
+    lock_on_switch: z.boolean().catch(true),
+  }).nullish().catch({ version: "", idle_timeout_minutes: 15, lock_on_switch: true }),
   name: z.string(),
   slug: z.string(),
   created_at: z.string(),

@@ -441,6 +441,9 @@ import {
   ActiveRuntimeUpdateResponseSchema,
   SearchIssuesResponseSchema,
   ProjectSchema,
+  ProjectResourceSchema,
+  EMPTY_PROJECT_RESOURCE,
+  ListProjectResourcesResponseSchema,
   ArchiveProjectResponseSchema,
   ProjectProgressDetailSchema,
   EMPTY_PROJECT_PROGRESS_DETAIL,
@@ -655,6 +658,7 @@ import {
   EMPTY_SHARE_LINK_INFO,
   EMPTY_JOIN_SHARE_LINK_RESPONSE,
   WorkspaceListItemSchema,
+  WorkspaceUnlockSchema,
   WorkspacePinnedSchema,
   ListMcpCallLogsResponseSchema,
   McpOAuthGrantListSchema,
@@ -3997,6 +4001,32 @@ export class ApiClient {
     }) as Workspace[];
   }
 
+  async unlockWorkspace(id: string, password: string) {
+    const raw = await this.fetch<unknown>(`/api/workspaces/${id}/unlock`, {
+      method: "POST", body: JSON.stringify({ password }),
+    });
+    return parseWithFallback(raw, WorkspaceUnlockSchema, { version: "" }, {
+      endpoint: "POST /api/workspaces/{id}/unlock",
+    });
+  }
+
+  async setWorkspaceLock(id: string, data: {
+    password: string;
+    current_password: string;
+    idle_timeout_minutes: number;
+    lock_on_switch: boolean;
+  }): Promise<void> {
+    await this.fetch(`/api/workspaces/${id}/lock`, { method: "PUT", body: JSON.stringify(data) });
+  }
+
+  async sendWorkspaceRecoveryCode(id: string): Promise<void> {
+    await this.fetch(`/api/workspaces/${id}/lock/recovery`, { method: "POST" });
+  }
+
+  async disableWorkspaceLock(id: string, data: { current_password: string } | { code: string }): Promise<void> {
+    await this.fetch(`/api/workspaces/${id}/lock`, { method: "DELETE", body: JSON.stringify(data) });
+  }
+
   async setWorkspacePinned(id: string, pinned: boolean): Promise<{ pinned_at: string | null }> {
     const raw = await this.fetch<unknown>(`/api/workspaces/${id}/pin`, {
       method: "PUT", body: JSON.stringify({ pinned }),
@@ -5333,16 +5363,22 @@ export class ApiClient {
   async listProjectResources(
     projectId: string,
   ): Promise<ListProjectResourcesResponse> {
-    return this.fetch(`/api/projects/${projectId}/resources`);
+    const raw = await this.fetch<unknown>(`/api/projects/${projectId}/resources`);
+    return parseWithFallback(raw, ListProjectResourcesResponseSchema, { resources: [], total: 0 }, {
+      endpoint: "GET /api/projects/:id/resources",
+    });
   }
 
   async createProjectResource(
     projectId: string,
     data: CreateProjectResourceRequest,
   ): Promise<ProjectResource> {
-    return this.fetch(`/api/projects/${projectId}/resources`, {
+    const raw = await this.fetch<unknown>(`/api/projects/${projectId}/resources`, {
       method: "POST",
       body: JSON.stringify(data),
+    });
+    return parseWithFallback(raw, ProjectResourceSchema, EMPTY_PROJECT_RESOURCE, {
+      endpoint: "POST /api/projects/:id/resources",
     });
   }
 
@@ -5351,9 +5387,12 @@ export class ApiClient {
     resourceId: string,
     data: UpdateProjectResourceRequest,
   ): Promise<ProjectResource> {
-    return this.fetch(`/api/projects/${projectId}/resources/${resourceId}`, {
+    const raw = await this.fetch<unknown>(`/api/projects/${projectId}/resources/${resourceId}`, {
       method: "PUT",
       body: JSON.stringify(data),
+    });
+    return parseWithFallback(raw, ProjectResourceSchema, EMPTY_PROJECT_RESOURCE, {
+      endpoint: "PUT /api/projects/:id/resources/:resourceId",
     });
   }
 

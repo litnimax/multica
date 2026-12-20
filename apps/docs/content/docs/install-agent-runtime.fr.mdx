@@ -88,6 +88,8 @@ Quelques outils demandent une configuration en plus de la connexion :
 <Accordions type="multiple">
 <Accordion title="Amp" id="amp">
 
+Multica ajoute `--no-archive-after-execute` aux nouveaux fils pour permettre leur reprise. Multica demande à Amp de lancer les appels `Task` indépendants en parallèle avec `mode: "wait"` et d’attendre leurs résultats avant de répondre. La fin de l’exécution peut annuler les tâches en arrière-plan.
+
 Installez la dernière version du [CLI Amp](https://ampcode.com/docs/cli) sur la machine du daemon. Amp prend en charge macOS, Linux et Windows via WSL ; sous Windows, exécutez le daemon dans WSL. Définissez un jeton d'accès Amp dans `AMP_API_KEY` dans l'environnement du daemon ou de l'agent, conformément à la configuration non interactive officielle. La connexion interactive et les sessions enregistrées seules ne sont pas prises en charge par cet adaptateur. Ne placez pas d'identifiants dans les prompts ou les arguments personnalisés.
 
 Après la détection, sélectionnez le runtime Amp lors de la création d'un agent et assignez-lui une tâche. `MULTICA_AMP_PATH` remplace le chemin de l'exécutable. Laissez le champ modèle vide pour utiliser la valeur par défaut d'Amp, ou indiquez un **mode** Amp tel que `high` ; `MULTICA_AMP_MODEL` définit la valeur par défaut du daemon. Amp gère les modèles sous-jacents. `MULTICA_AMP_ARGS` et les arguments personnalisés de l'agent acceptent `--settings-file`, `--features`, `--fast`, `--plugin-ready-timeout <secondes>`, `--timings`, `--visibility`, `--label` et `--no-archive-after-execute`.
