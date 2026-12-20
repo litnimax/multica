@@ -915,6 +915,9 @@ func (h *Handler) DaemonRegister(w http.ResponseWriter, r *http.Request) {
 			"launched_by":  req.LaunchedBy,
 			"capabilities": requestClientCapabilities(r),
 		}
+		if requestHasClientCapability(r, protocol.DaemonCapabilitySharedFolders) {
+			metaMap["shared_folders"] = true
+		}
 		if cleanTools := sanitizeCLIToolsMap(req.CLITools); len(cleanTools) > 0 {
 			metaMap["cli_tools"] = cleanTools
 		}

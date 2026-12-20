@@ -12,6 +12,22 @@ afterEach(() => {
   vi.unstubAllGlobals();
 });
 
+it("scopes shared folders to the requested workspace and rejects mismatched paths", async () => {
+  const path = "/shared/Notes & drafts";
+  const fetchMock = vi.fn(async (_url: string, _init?: RequestInit) =>
+    Response.json({ path, folders: ["one"], writable: true }),
+  );
+  vi.stubGlobal("fetch", fetchMock);
+  const client = new ApiClient("https://api.example.test");
+  expect(await client.listSharedFolders("ws", "rt", path)).toEqual({
+    path, folders: ["one"], writable: true, is_git_repo: false,
+  });
+  const [url, init] = fetchMock.mock.calls[0]!;
+  expect(new URL(url).searchParams.get("path")).toBe(path);
+  expect(new Headers(init?.headers).get("X-Workspace-ID")).toBe("ws");
+  await expect(client.listSharedFolders("ws", "rt", "/shared")).rejects.toThrow("Invalid shared folder");
+});
+
 it("only opts out of MCP client options when requested", async () => {
   const fetchMock = vi.fn(async (_url: string) =>
     Response.json({ logs: [], clients: [], has_more: false }),

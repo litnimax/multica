@@ -223,7 +223,8 @@ type client struct {
 	seenList []string
 
 	// rpcSem bounds concurrent RPC handlers for this connection.
-	rpcSem chan struct{}
+	rpcSem         chan struct{}
+	folderRequests sync.Map // request ID -> chan *protocol.SharedFolders, scoped to this socket
 
 	// hb holds heartbeats waiting for the connection's heartbeat worker;
 	// guarded by hbMu. See heartbeat_queue.go.
@@ -1107,6 +1108,13 @@ func (c *client) handleFrame(raw []byte) {
 		c.handleHeartbeatFrame(msg.Payload)
 	case protocol.EventDaemonRPCRequest:
 		c.handleRPCFrame(msg.Payload)
+	case protocol.EventDaemonSharedFoldersResult:
+		var result protocol.SharedFoldersResult
+		if json.Unmarshal(msg.Payload, &result) == nil {
+			if pending, ok := c.folderRequests.LoadAndDelete(result.ID); ok {
+				pending.(chan *protocol.SharedFolders) <- result.Listing
+			}
+		}
 	default:
 		// Unknown app messages are intentionally ignored for forward
 		// compatibility with future daemon → server message types.

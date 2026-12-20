@@ -84,6 +84,7 @@ import {
 import { useConfigStore } from "@multica/core/config";
 import type { LocalDirectoryExecutionMode } from "@multica/core/types";
 import { LocalDirectoryModeOptions } from "../projects/components/local-directory-mode-options";
+import { SharedFolderPicker, useSharedRuntimes } from "../projects/components/shared-folder-picker";
 import { getProjectFoldersExtension, useProjectFolders } from "../extensions";
 
 /**
@@ -222,13 +223,20 @@ export function CreateProjectModal({
   // working directory — never both. Mode is the source of truth for what
   // gets persisted on submit; switching mode does NOT clear the other
   // side's stash, so toggling back and forth restores the user's prior
-  // selection. Only the mode-matching side is sent to the API. Local mode
-  // is hidden entirely on web (no daemon to bind the path to).
+  // selection. Only the mode-matching side is sent to the API.
   const desktop = isDesktopShell();
   const daemonStatus = useLocalDaemonStatus();
   const [sourceMode, setSourceMode] = useState<"repos" | "local">("repos");
-  const [selectedLocalPath, setSelectedLocalPath] = useState<string | null>(null);
-  const [selectedLocalLabel, setSelectedLocalLabel] = useState<string | null>(null);
+  const [sharedOpen, setSharedOpen] = useState(false);
+  const [folder, setFolder] = useState<{
+    path: string;
+    label: string | null;
+    daemonId: string;
+    machine?: string;
+    isGitRepo?: boolean;
+  } | null>(null);
+  const selectedLocalPath = folder?.path;
+  const selectedLocalLabel = folder?.label ?? null;
   const [localPickError, setLocalPickError] = useState<string | null>(null);
   const [localPicking, setLocalPicking] = useState(false);
   // Execution mode is chosen here rather than after creation: it decides
@@ -241,7 +249,7 @@ export function CreateProjectModal({
   const [localMode, setLocalMode] = useState<LocalDirectoryExecutionMode | null>(null);
   // undefined = could not check (older desktop build); the daemon re-checks
   // authoritatively, so unknown stays permissive.
-  const [localIsGitRepo, setLocalIsGitRepo] = useState<boolean | undefined>(undefined);
+  const localIsGitRepo = folder?.isGitRepo;
   const [localModeOpen, setLocalModeOpen] = useState(false);
 
   // Worktree mode needs a daemon new enough to implement it; the server refuses
@@ -249,6 +257,8 @@ export function CreateProjectModal({
   // same call that creates the project, so an un-caught rejection would fail the
   // whole creation — check up front and disable the option instead.
   const { data: runtimes = [] } = useQuery(runtimeListOptions(wsId));
+  const sharedRuntimes = useSharedRuntimes(runtimes);
+  const canBrowse = sharedRuntimes.length > 0;
   // Capability, not version: a dev-built daemon reports a git-describe string
   // that the version floor exempts, so the version check passed for a binary
   // with no worktree implementation (MUL-5707). A backend too old to record the
@@ -258,7 +268,7 @@ export function CreateProjectModal({
   // create path, and rejects with a message the modal surfaces.
   const localAdvertisesWorktree = runtimeAdvertisesLocalWorktree(
     runtimes,
-    daemonStatus.daemonId,
+    folder?.daemonId ?? null,
   );
   // One declared boolean from the live server. Servers older than the worktree
   // save gate drop execution_mode and answer 201, so "the backend will check"
@@ -299,11 +309,11 @@ export function CreateProjectModal({
   };
 
   const handlePickLocalDirectory = async () => {
-    if (localPicking) return;
+    if (localPicking || !daemonStatus.daemonId) return;
     setLocalPickError(null);
     setLocalPicking(true);
     try {
-      const picked = await pickDirectory(selectedLocalPath ?? undefined);
+      const picked = await pickDirectory(folder?.machine ? undefined : selectedLocalPath);
       if (!picked.ok || !picked.path) {
         if (picked.reason && picked.reason !== "cancelled") {
           setLocalPickError(
@@ -319,19 +329,16 @@ export function CreateProjectModal({
         );
         return;
       }
-      setSelectedLocalPath(picked.path);
-      setSelectedLocalLabel(picked.basename ?? null);
-      setLocalIsGitRepo(validation.is_git_repo);
+      setFolder({ path: picked.path, label: picked.basename ?? null,
+        daemonId: daemonStatus.daemonId, isGitRepo: validation.is_git_repo });
     } finally {
       setLocalPicking(false);
     }
   };
 
   const clearLocalDirectory = () => {
-    setSelectedLocalPath(null);
-    setSelectedLocalLabel(null);
+    setFolder(null);
     setLocalPickError(null);
-    setLocalIsGitRepo(undefined);
     setLocalMode(null);
   };
 
@@ -405,17 +412,13 @@ export function CreateProjectModal({
           resource_ref: ref ? { url, ref } : { url },
         };
       });
-    } else if (
-      sourceMode === "local" &&
-      selectedLocalPath &&
-      daemonStatus.daemonId
-    ) {
+    } else if (sourceMode === "local" && folder) {
       resources = [
         {
           resource_type: "local_directory" as const,
           resource_ref: buildLocalDirectoryResourceRef({
-            localPath: selectedLocalPath,
-            daemonId: daemonStatus.daemonId,
+            localPath: folder.path,
+            daemonId: folder.daemonId,
             label: selectedLocalLabel,
             mode: effectiveLocalMode,
           }),
@@ -828,11 +831,7 @@ export function CreateProjectModal({
               />
             )}
             <PopoverContent side="top" align="start" className="w-72 p-2 space-y-2" finalFocus={hasSource ? undefined : moreOptionsRef}>
-              {/* Source mode is binary — repo OR local directory, never both.
-                  Local option is desktop-only because a local_directory
-                  resource has to be pinned to a daemon_id, which doesn't
-                  exist on the web. */}
-              {desktop && (
+              {(desktop || canBrowse || folder) && (
                 <div className="grid grid-cols-2 gap-1 rounded-md bg-muted/60 p-0.5">
                   <button
                     type="button"
@@ -1025,23 +1024,23 @@ export function CreateProjectModal({
               ) : (
                 <>
                   <div className="text-caption font-medium text-muted-foreground">
-                    {t(($) => $.create_project.local_heading)}
+                    {desktop && !folder?.machine ? t(($) => $.create_project.local_heading) : tProjects(($) => $.resources.shared_folders)}
                   </div>
                   {/* Daemon must be online — daemon_id is required to bind
                       the resource. If it's offline, surface why and disable
                       the picker; once it boots we re-render automatically
                       via useLocalDaemonStatus. */}
-                  {daemonStatus.daemonId && daemonStatus.running ? (
+                  {folder?.machine || (desktop && daemonStatus.daemonId && daemonStatus.running) ? (
                     <p className="text-micro text-muted-foreground">
                       {t(($) => $.create_project.local_on_device, {
-                        device: daemonStatus.deviceName ?? t(($) => $.create_project.local_this_machine),
+                        device: folder?.machine ?? daemonStatus.deviceName ?? t(($) => $.create_project.local_this_machine),
                       })}
                     </p>
-                  ) : (
+                  ) : desktop ? (
                     <p className="text-micro text-warning">
                       {t(($) => $.create_project.local_daemon_offline)}
                     </p>
-                  )}
+                  ) : null}
 
                   {selectedLocalPath ? (
                     <div className="rounded-md border px-2 py-2 space-y-1">
@@ -1111,8 +1110,8 @@ export function CreateProjectModal({
                           size="sm"
                           variant="ghost"
                           className="h-6 flex-1 min-w-0 text-caption"
-                          onClick={handlePickLocalDirectory}
-                          disabled={localPicking || !daemonStatus.running}
+                          onClick={folder?.machine ? () => setSharedOpen(true) : handlePickLocalDirectory}
+                          disabled={folder?.machine ? !canBrowse : localPicking || !daemonStatus.running}
                         >
                           <span className="truncate">
                             {t(($) => $.create_project.local_change)}
@@ -1120,7 +1119,7 @@ export function CreateProjectModal({
                         </Button>
                       </div>
                     </div>
-                  ) : (
+                  ) : desktop ? (
                     <Button
                       type="button"
                       size="sm"
@@ -1133,6 +1132,13 @@ export function CreateProjectModal({
                       {localPicking
                         ? t(($) => $.create_project.local_picking)
                         : t(($) => $.create_project.local_pick)}
+                    </Button>
+                  ) : null}
+                  {canBrowse && !folder?.machine && (
+                    <Button type="button" size="sm" variant="outline" className="w-full text-caption"
+                      onClick={() => setSharedOpen(true)}>
+                      <FolderOpen className="size-3" />
+                      {desktop ? tProjects(($) => $.resources.shared_folders) : t(($) => $.create_project.local_pick)}
                     </Button>
                   )}
 
@@ -1147,6 +1153,20 @@ export function CreateProjectModal({
               )}
             </PopoverContent>
           </Popover>
+
+          {sharedOpen && (
+            <SharedFolderPicker
+              wsId={wsId}
+              runtimes={sharedRuntimes}
+              onClose={() => { setSharedOpen(false); setRepoPopoverOpen(true); }}
+              onSelect={(picked) => {
+                setFolder(picked);
+                setLocalPickError(null);
+                setSharedOpen(false);
+                setRepoPopoverOpen(true);
+              }}
+            />
+          )}
 
           {/* Keep overflow last in the wrap flow while any property is unset. */}
           {(!hasLead || !hasSource || !startDate || !dueDate) && (
@@ -1166,9 +1186,19 @@ export function CreateProjectModal({
                   </DropdownMenuItem>
                 )}
                 {!hasSource && (
-                  <DropdownMenuItem onClick={() => setRepoPopoverOpen(true)}>
-                    {sourceMode === "local" ? <FolderOpen className="size-3.5" /> : <GithubIcon className="size-3.5" />}
-                    {sourceMode === "local" ? t(($) => $.create_project.source_pill_local) : t(($) => $.create_project.repos_pill)}
+                  <DropdownMenuItem onClick={() => { handleSourceModeChange("repos"); setRepoPopoverOpen(true); }}>
+                    <GithubIcon className="size-3.5" />
+                    {t(($) => $.create_project.repos_pill)}
+                  </DropdownMenuItem>
+                )}
+                {!hasSource && canBrowse && (
+                  <DropdownMenuItem onClick={() => {
+                    handleSourceModeChange("local");
+                    if (desktop) setRepoPopoverOpen(true);
+                    else setSharedOpen(true);
+                  }}>
+                    <FolderOpen className="size-3.5" />
+                    {t(($) => $.create_project.source_pill_local)}
                   </DropdownMenuItem>
                 )}
                 {!dueDate && (

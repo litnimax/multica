@@ -4861,6 +4861,13 @@ const RuntimeUnavailableModelSchema = z.object({
   reason: z.string().optional(),
 }).loose();
 
+export const SharedFolderSchema = z.object({
+  path: z.string(),
+  folders: z.array(z.string().min(1).refine((name) => !name.includes("/") && name !== "." && name !== "..")),
+  writable: z.boolean(),
+  is_git_repo: BooleanWithDefaultSchema(false),
+});
+
 export const RuntimeModelListRequestSchema = z.object({
   id: z.string().default(""),
   runtime_id: z.string().default(""),

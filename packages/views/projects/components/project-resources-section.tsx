@@ -87,6 +87,7 @@ import {
 } from "./local-directory-mode-options";
 import { GithubRefField, githubRefHasError } from "./github-ref-field";
 import { localDirectoryLabel } from "./local-directory-label";
+import { SharedFolderPicker, useSharedRuntimes } from "./shared-folder-picker";
 import {
   buildRuntimeMachines,
   type RuntimeMachine,
@@ -203,19 +204,14 @@ export function ProjectResourcesSection({
   const others = resources.filter(
     (r) => !isGithubRef(r) && !isLocalDirectoryRef(r),
   );
-  // Picking a folder needs the desktop's daemon_id, so web cannot add one. It
-  // still lists existing folders, and changing their mode or removing them
-  // only rewrites the resource, which works from anywhere.
   const desktopMode = isDesktopShell();
-  const canAddFolder = desktopMode && !readOnly;
 
   const daemonStatus = useLocalDaemonStatus();
   const localDaemonId = daemonStatus.daemonId;
-  // Runtimes only name the machines folders live on, so a project without
-  // folders (and a guest who cannot add one) never asks for them.
+  // Runtimes name existing folders' machines and supply the shared picker.
   const { data: runtimes = [] } = useQuery({
     ...runtimeListOptions(wsId),
-    enabled: folders.length > 0 || canAddFolder,
+    enabled: folders.length > 0 || !readOnly,
   });
   // Whether this server checks execution_mode on save at all. One declared
   // boolean, no inference — servers that predate it drop execution_mode and
@@ -243,7 +239,6 @@ export function ProjectResourcesSection({
     desktopMode && localDaemonId !== null && folder.resource_ref.daemon_id === localDaemonId;
   // This computer's folder first: it is the one that applies to runs here.
   const orderedFolders = [...folders.filter(isCurrent), ...folders.filter((f) => !isCurrent(f))];
-  const hasCurrentFolder = orderedFolders.some(isCurrent);
 
   return (
     <ObjectSection
@@ -257,8 +252,8 @@ export function ProjectResourcesSection({
             projectId={projectId}
             attachedUrls={new Set(repos.map((r) => r.resource_ref.url))}
             workspaceRepos={workspace?.repos ?? []}
-            canAddFolder={canAddFolder}
-            hasCurrentFolder={hasCurrentFolder}
+            desktopMode={desktopMode}
+            attachedDaemonIds={new Set(folders.map((f) => f.resource_ref.daemon_id))}
             daemonStatus={daemonStatus}
             runtimes={runtimes}
             serverValidatesWorktree={serverValidatesWorktree}
@@ -314,6 +309,9 @@ export function ProjectResourcesSection({
 type PendingFolder = {
   path: string;
   label: string;
+  daemonId: string;
+  /** Provided by the shared picker; native selections use this computer. */
+  machine?: string;
   mode: LocalDirectoryExecutionMode;
   /** undefined = unknown (older desktop build); treated as "cannot verify". */
   isGitRepo: boolean | undefined;
@@ -321,7 +319,7 @@ type PendingFolder = {
 
 /**
  * The section's one Add entry. A repository is searched or pasted in a
- * popover anchored to the same button; a folder goes through the system
+ * popover anchored to the same button; a folder goes through the native or shared
  * picker and then a dialog that asks for the execution mode before anything
  * is created — it is part of what the user is choosing (whether tasks edit
  * this folder or hand back a branch), not a setting to discover afterwards.
@@ -331,8 +329,8 @@ function AddResourceMenu({
   projectId,
   attachedUrls,
   workspaceRepos,
-  canAddFolder,
-  hasCurrentFolder,
+  desktopMode,
+  attachedDaemonIds,
   daemonStatus,
   runtimes,
   serverValidatesWorktree,
@@ -341,8 +339,8 @@ function AddResourceMenu({
   projectId: string;
   attachedUrls: Set<string>;
   workspaceRepos: { url: string; description?: string | null }[];
-  canAddFolder: boolean;
-  hasCurrentFolder: boolean;
+  desktopMode: boolean;
+  attachedDaemonIds: Set<string>;
   daemonStatus: LocalDaemonStatus;
   runtimes: AgentRuntime[];
   serverValidatesWorktree: boolean;
@@ -352,25 +350,27 @@ function AddResourceMenu({
   const saveToken = useSaveRepositoryToken(wsId, projectId);
   const [anchor, setAnchor] = useState<HTMLButtonElement | null>(null);
   const [repoOpen, setRepoOpen] = useState(false);
+  const [sharedOpen, setSharedOpen] = useState(false);
   // The menu hands focus back to its trigger as it closes, which would pull
-  // focus out of the repository popover opening in its place.
-  const openingRepo = useRef(false);
+  // focus out of the popover or dialog opening in its place.
+  const openingOverlay = useRef(false);
   const [picking, setPicking] = useState(false);
   const [pending, setPending] = useState<PendingFolder | null>(null);
   const [saving, setSaving] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const daemonId = daemonStatus.daemonId;
   const daemonReady = daemonStatus.running && daemonId !== null;
+  const sharedRuntimes = useSharedRuntimes(runtimes).filter(
+    (runtime) => runtime.daemon_id && !attachedDaemonIds.has(runtime.daemon_id),
+  );
 
   // The server allows one folder per computer, so the entry explains why it
   // is unavailable rather than disappearing.
-  const folderBlocker = !canAddFolder
-    ? t(($) => $.resources.add_local_desktop_only)
-    : !daemonReady
-      ? t(($) => $.resources.local_daemon_offline_hint)
-      : hasCurrentFolder
-        ? t(($) => $.resources.add_local_exists)
-        : null;
+  const folderBlocker = !daemonReady
+    ? t(($) => $.resources.local_daemon_offline_hint)
+    : attachedDaemonIds.has(daemonId)
+      ? t(($) => $.resources.add_local_exists)
+      : null;
 
   const attachRepo = async (url: string, ref?: string, token?: string) => {
     const target = ref ? { url, ref } : { url };
@@ -391,6 +391,20 @@ function AddResourceMenu({
       const fallback = t(($) => $.resources.toast_attach_failed);
       toast.error(token ? fallback : errorMessage(err, fallback));
     }
+  };
+
+  const selectFolder = (folder: Omit<PendingFolder, "mode">) => {
+    setSharedOpen(false);
+    setError(null);
+    setPending({
+      ...folder,
+      mode:
+        folder.isGitRepo === true &&
+        serverValidatesWorktree &&
+        runtimeAdvertisesLocalWorktree(runtimes, folder.daemonId)
+          ? "worktree"
+          : "in_place",
+    });
   };
 
   const pickFolder = async () => {
@@ -420,19 +434,10 @@ function AddResourceMenu({
         );
         return;
       }
-      setError(null);
-      setPending({
+      selectFolder({
         path,
+        daemonId,
         label: picked.basename ?? path,
-        // Same preselection rule as the create-project flow: a git repo this
-        // daemon can actually run worktree mode on starts on parallel,
-        // anything else starts on direct. The user still confirms.
-        mode:
-          validation.is_git_repo === true &&
-          serverValidatesWorktree &&
-          runtimeAdvertisesLocalWorktree(runtimes, daemonId)
-            ? "worktree"
-            : "in_place",
         isGitRepo: validation.is_git_repo,
       });
     } catch (err) {
@@ -443,7 +448,11 @@ function AddResourceMenu({
   };
 
   const addFolder = async () => {
-    if (!pending || !daemonId || saving) return;
+    if (!pending || saving) return;
+    if (attachedDaemonIds.has(pending.daemonId)) {
+      setError(t(($) => $.resources.add_local_exists));
+      return;
+    }
     setSaving(true);
     setError(null);
     try {
@@ -451,7 +460,7 @@ function AddResourceMenu({
         resource_type: "local_directory",
         resource_ref: {
           local_path: pending.path,
-          daemon_id: daemonId,
+          daemon_id: pending.daemonId,
           label: pending.label,
           execution_mode: pending.mode,
         },
@@ -480,8 +489,8 @@ function AddResourceMenu({
           align="end"
           className="w-72"
           finalFocus={() => {
-            const skip = openingRepo.current;
-            openingRepo.current = false;
+            const skip = openingOverlay.current;
+            openingOverlay.current = false;
             return !skip;
           }}
         >
@@ -490,19 +499,38 @@ function AddResourceMenu({
             title={t(($) => $.resources.add_repo)}
             hint={t(($) => $.resources.add_repo_hint)}
             onClick={() => {
-              openingRepo.current = true;
+              openingOverlay.current = true;
               setRepoOpen(true);
             }}
           />
+          {desktopMode && (
+            <AddMenuItem
+              icon={<FolderOpen />}
+              title={t(($) => $.resources.add_local)}
+              hint={folderBlocker ?? t(($) => $.resources.add_local_hint)}
+              disabled={folderBlocker !== null}
+              onClick={() => void pickFolder()}
+            />
+          )}
           <AddMenuItem
-            icon={<FolderOpen />}
-            title={t(($) => $.resources.add_local)}
-            hint={folderBlocker ?? t(($) => $.resources.add_local_hint)}
-            disabled={folderBlocker !== null}
-            onClick={() => void pickFolder()}
+            icon={desktopMode ? <Monitor /> : <FolderOpen />}
+            title={desktopMode ? t(($) => $.resources.shared_folders) : t(($) => $.resources.add_local)}
+            hint={desktopMode ? undefined : t(($) => $.resources.shared_folders)}
+            onClick={() => {
+              openingOverlay.current = true;
+              setSharedOpen(true);
+            }}
           />
         </DropdownMenuContent>
       </DropdownMenu>
+      {sharedOpen && (
+        <SharedFolderPicker
+          wsId={wsId}
+          runtimes={sharedRuntimes}
+          onClose={() => setSharedOpen(false)}
+          onSelect={selectFolder}
+        />
+      )}
       <Popover open={repoOpen} onOpenChange={setRepoOpen}>
         <PopoverContent anchor={anchor} align="end" className="w-72 p-2">
           <AddRepositoryPanel
@@ -514,7 +542,7 @@ function AddResourceMenu({
         </PopoverContent>
       </Popover>
       <Dialog
-        open={pending !== null}
+        open={pending !== null && !sharedOpen}
         onOpenChange={(open) => {
           if (!open && !saving) setPending(null);
         }}
@@ -531,6 +559,9 @@ function AddResourceMenu({
               <FolderOpen className="size-4 shrink-0 text-muted-foreground" />
               <div className="min-w-0 flex-1">
                 <div className="truncate text-body font-medium">{pending.label}</div>
+                {pending.machine && (
+                  <div className="truncate text-caption text-muted-foreground">{pending.machine}</div>
+                )}
                 <div className="break-all font-mono text-micro text-muted-foreground">
                   {pending.path}
                 </div>
@@ -539,7 +570,10 @@ function AddResourceMenu({
                 variant="ghost"
                 size="xs"
                 disabled={picking || saving}
-                onClick={() => void pickFolder()}
+                onClick={() => {
+                  if (pending.machine !== undefined) setSharedOpen(true);
+                  else void pickFolder();
+                }}
               >
                 {t(($) => $.resources.local_dialog_change)}
               </Button>
@@ -592,7 +626,7 @@ function AddMenuItem({
 }: {
   icon: React.ReactNode;
   title: string;
-  hint: string;
+  hint?: string;
   disabled?: boolean;
   onClick: () => void;
 }) {
@@ -605,7 +639,7 @@ function AddMenuItem({
       {icon}
       <span className="min-w-0">
         <span className="block">{title}</span>
-        <span className="block text-caption text-muted-foreground">{hint}</span>
+        {hint && <span className="block text-caption text-muted-foreground">{hint}</span>}
       </span>
     </DropdownMenuItem>
   );

@@ -50,13 +50,17 @@ Em monorepos grandes, é possível configurar opcionalmente o sparse checkout do
 
 ## Adicionar um diretório local
 
-A interface para adicionar um diretório local existe apenas no Desktop, porque navegadores não podem selecionar pastas no seu computador.
+Inicie o daemon de um runtime que pertence a você com `MULTICA_SHARED_ROOT=/shared`. Quando estiver online, abra **Recursos → Adicionar** e escolha **Pasta local...** na Web ou **Pastas compartilhadas** no Desktop.
+
+Escolha a máquina, abra uma pasta com permissão de escrita em `/shared` e clique em **Selecionar pasta**. O seletor não segue links simbólicos. Escolha **Editar diretamente** ou, para um repositório Git, **Executar em paralelo** (worktree) e clique em **Adicionar pasta**. O limite é de uma pasta por projeto por daemon, independentemente do seletor.
 
 <Callout type="warning">
 **Este recurso é para casos especiais; não o escolha apenas por conveniência.** O tipo `local_directory` existe para quem não tem alternativa — o caso clássico é um projeto de jogo cujo checkout tem dezenas de gigabytes, em que clonar novamente a cada execução simplesmente não é viável.
 
 Se o seu diretório for um repositório git comum que pode ser clonado, use `github_repo`: ele usa modo worktree por padrão, permitindo que qualquer quantidade de execuções no mesmo repositório avance ao mesmo tempo. Um `local_directory` processa uma execução por vez por padrão; se o diretório for um repositório git, você pode ativar o modo worktree para recuperar a concorrência (consulte [Como as execuções compartilham o diretório](#how-runs-share-the-directory)). Em caso de dúvida, compare os dois tipos de recurso no topo desta página.
 </Callout>
+
+### Usar o seletor nativo de pastas do Desktop
 
 <Steps>
 <Step>
@@ -71,7 +75,7 @@ Em um projeto existente, siga as etapas abaixo a partir de **Recursos** na pági
 </Step>
 <Step>
 
-Clique em **Adicionar**, escolha **Pasta local...** e selecione a pasta desejada. A caixa que abre exibe o caminho; clique em **Alterar...** para escolher outra. A opção fica indisponível no navegador, quando o daemon local estiver offline ou quando este computador já tiver uma pasta vinculada ao projeto.
+Clique em **Adicionar**, escolha **Pasta local...** e selecione a pasta desejada. A caixa que abre exibe o caminho; clique em **Alterar...** para escolher outra.
 
 </Step>
 <Step>

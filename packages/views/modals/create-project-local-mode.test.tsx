@@ -17,6 +17,7 @@ let runtimeWorktreeMetadata: "advertised" | "daemon_cannot" | "server_recorded_n
   "advertised";
 // What the desktop validator reports for the picked folder.
 let pickedIsGitRepo: boolean | undefined = true;
+let web = false;
 
 const createProjectMock = vi.fn().mockResolvedValue({ id: "p1", slug: "p1" });
 
@@ -47,11 +48,22 @@ vi.mock("@tanstack/react-query", () => ({
   useQuery: (options: { queryKey?: unknown[] }) => {
     const key = options?.queryKey?.[0];
     if (key === "members" || key === "agents") return { data: [] };
+    if (key === "shared-folders") {
+      const root = options.queryKey?.[3] === "/shared";
+      return { data: { folders: root ? ["Reports"] : [], writable: true, is_git_repo: false } };
+    }
     return {
       data: [
         {
-          daemon_id: "daemon-1",
+          id: "runtime-2",
+          name: "Amp (build.local)",
+          provider: "amp",
+          owner_id: "user-1",
+          status: "online",
+          runtime_mode: "local",
+          daemon_id: web ? "daemon-2" : "daemon-1",
           metadata: {
+            shared_folders: web,
             cli_version: runtimeCliVersion,
             // A capability-aware server always writes the key — null when the
             // daemon sent no header — so its absence means the SERVER is old.
@@ -138,10 +150,7 @@ vi.mock("@multica/core/workspace/hooks", () => ({
 }));
 vi.mock("../navigation", () => ({ useNavigation: () => ({ push: vi.fn() }) }));
 vi.mock("../editor", () => {
-  const ContentEditor = React.forwardRef<HTMLTextAreaElement, { placeholder?: string }>(
-    ({ placeholder }, ref) => <textarea ref={ref} placeholder={placeholder} />,
-  );
-  ContentEditor.displayName = "ContentEditor";
+  const ContentEditor = () => null;
   return {
     ContentEditor,
     TitleEditor: ({
@@ -162,20 +171,21 @@ vi.mock("../projects/components/project-due-date-picker", () => ({
   ProjectDueDatePicker: () => <button type="button">Due date</button>,
 }));
 
-// Desktop-only surface: without these the Local folder tab never renders.
 vi.mock("../platform/local-directory", () => ({
-  isDesktopShell: () => true,
+  isDesktopShell: () => !web,
   pickDirectory: () =>
     Promise.resolve({ ok: true, path: "/Users/dev/work/game-client", basename: "game-client" }),
   validateLocalDirectory: () => Promise.resolve({ ok: true, is_git_repo: pickedIsGitRepo }),
 }));
 vi.mock("../platform/use-local-daemon-status", () => ({
-  useLocalDaemonStatus: () => ({ daemonId: "daemon-1", deviceName: "MacBook", running: true }),
+  useLocalDaemonStatus: () => ({ daemonId: web ? null : "daemon-1", deviceName: "MacBook", running: !web }),
 }));
 
 // Render overlays inline so their contents are assertable.
 vi.mock("@multica/ui/components/ui/dialog", () => ({
   Dialog: ({ children }: { children: React.ReactNode }) => <div>{children}</div>,
+  DialogHeader: ({ children }: { children: React.ReactNode }) => <div>{children}</div>,
+  DialogFooter: ({ children }: { children: React.ReactNode }) => <div>{children}</div>,
   DialogContent: ({ children }: { children: React.ReactNode }) => <div>{children}</div>,
   DialogTitle: ({ children }: { children: React.ReactNode }) => <div>{children}</div>,
 }));
@@ -189,7 +199,7 @@ vi.mock("@multica/ui/components/ui/dropdown-menu", () => ({
   DropdownMenuTrigger: ({ render }: { render: React.ReactNode }) => <>{render}</>,
   DropdownMenuContent: ({ children }: { children: React.ReactNode }) => <>{children}</>,
   DropdownMenuItem: ({ children, onClick }: { children: React.ReactNode; onClick?: () => void }) => (
-    <button type="button" onClick={onClick}>
+    <button type="button" role="menuitem" onClick={onClick}>
       {children}
     </button>
   ),
@@ -207,10 +217,27 @@ async function pickLocalDirectory(user: ReturnType<typeof userEvent.setup>) {
 describe("CreateProjectModal — local directory execution mode", () => {
   beforeEach(() => {
     createProjectMock.mockClear();
+    web = false;
     runtimeCliVersion = "9.9.9";
     runtimeWorktreeMetadata = "advertised";
     serverValidatesWorktree = true;
     pickedIsGitRepo = true;
+  });
+
+  it("creates a project on the selected machine without a desktop daemon", async () => {
+    web = true;
+    const user = userEvent.setup();
+    renderWithI18n(<CreateProjectModal onClose={vi.fn()} />);
+    await user.click(screen.getByRole("menuitem", { name: "Local folder" }));
+    await user.click(screen.getByRole("button", { name: "Reports" }));
+    await user.click(screen.getByRole("button", { name: "Select folder" }));
+    expect(screen.getByRole("radio", { name: /Run in parallel/i })).toBeDisabled();
+    await user.click(screen.getByRole("button", { name: "Create project" }));
+    expect(createProjectMock).toHaveBeenCalledWith(expect.objectContaining({
+      resources: [{ resource_type: "local_directory", resource_ref: {
+        daemon_id: "daemon-2", local_path: "/shared/Reports", label: "Reports", execution_mode: "in_place",
+      } }],
+    }));
   });
 
   // Preselection, not a silent default change: a git repo the runtime can

@@ -64,6 +64,10 @@ vi.mock("@tanstack/react-query", () => ({
     const key = options?.queryKey?.[0];
     if (key === "project-resources") return { data: state.resources };
     if (key === "runtimes") return { data: state.runtimes };
+    if (key === "shared-folders") {
+      const root = options.queryKey?.[3] === "/shared";
+      return { data: { folders: root ? ["game"] : [], writable: true, is_git_repo: !root } };
+    }
     return { data: [] };
   },
   queryOptions: (options: unknown) => options,
@@ -99,6 +103,7 @@ vi.mock("../../platform/local-directory", () => ({
 vi.mock("../../platform/use-local-daemon-status", () => ({
   useLocalDaemonStatus: () => state.daemon,
 }));
+vi.mock("@multica/core/auth", () => ({ useAuthStore: () => "u1" }));
 vi.mock("sonner", () => ({ toast: { success: vi.fn(), error: vi.fn() } }));
 vi.mock("@multica/ui/lib/clipboard", () => ({ copyText: state.copyText }));
 
@@ -225,9 +230,7 @@ describe("ProjectResourcesSection — local folders", () => {
     expect(screen.getByText(strings.local_unknown_computer)).toBeInTheDocument();
   });
 
-  // Picking needs this machine's daemon, so web cannot add a folder; editing
-  // one only rewrites the resource, so that stays available.
-  it("lets web edit existing folders but not add one", async () => {
+  it("lets web edit existing folders", () => {
     state.desktop = false;
     state.daemon = { daemonId: null, deviceName: null, running: false };
     state.runtimes = [runtime("daemon-2", "studio-pc.local", "online")];
@@ -238,9 +241,40 @@ describe("ProjectResourcesSection — local folders", () => {
     expect(screen.queryByText(strings.local_offline)).not.toBeInTheDocument();
     expect(screen.getByRole("button", { name: strings.mode_badge_worktree })).toBeInTheDocument();
     expect(screen.getByRole("button", { name: "Actions for server-checkout" })).toBeInTheDocument();
-    const item = await openAddMenu();
-    expect(item).toHaveAttribute("aria-disabled", "true");
-    expect(item).toHaveTextContent(strings.add_local_desktop_only);
+  });
+
+  it.each(["web", "desktop"])("attaches a shared folder on %s only after mode confirmation", async (platform) => {
+    state.desktop = platform === "desktop";
+    if (!state.desktop) state.daemon = { daemonId: null, deviceName: null, running: false };
+    state.resources = [folder("existing", "daemon-1")];
+    state.runtimes = [
+      { ...runtime("daemon-1", "attached.local", "online"), metadata: { shared_folders: true } },
+      { ...runtime("daemon-2", "build.local", "online"), metadata: { shared_folders: true } },
+    ];
+    renderWithI18n(<ProjectResourcesSection projectId="p1" />);
+
+    const local = await openAddMenu();
+    fireEvent.click(state.desktop ? screen.getByRole("menuitem", { name: strings.shared_folders }) : local);
+    const picker = await screen.findByRole("dialog", { name: strings.shared_folders });
+    expect(within(picker).getByText("build.local")).toBeInTheDocument();
+    fireEvent.click(within(picker).getByRole("button", { name: "game" }));
+    fireEvent.click(within(picker).getByRole("button", { name: strings.shared_select }));
+    const dialog = await screen.findByRole("dialog", { name: strings.local_dialog_title });
+    expect(within(dialog).getByText("build.local")).toBeInTheDocument();
+    expect(within(dialog).getByText("/shared/game")).toBeInTheDocument();
+    expect(state.pickDirectory).not.toHaveBeenCalled();
+    expect(state.validateLocalDirectory).not.toHaveBeenCalled();
+    expect(state.createMock).not.toHaveBeenCalled();
+    fireEvent.click(within(dialog).getByRole("button", { name: strings.mode_add }));
+    await waitFor(() => expect(state.createMock).toHaveBeenCalledWith({
+      resource_type: "local_directory",
+      resource_ref: {
+        local_path: "/shared/game",
+        daemon_id: "daemon-2",
+        label: "game",
+        execution_mode: "worktree",
+      },
+    }));
   });
 
   it("lists folders read-only, with nothing to add or change", () => {

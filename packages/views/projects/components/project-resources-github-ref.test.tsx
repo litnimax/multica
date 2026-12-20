@@ -85,6 +85,7 @@ vi.mock("@multica/core/runtimes", () => ({
   runtimeListOptions: () => ({ queryKey: ["runtimes"], queryFn: vi.fn() }),
   runtimeAdvertisesLocalWorktree: () => true,
 }));
+vi.mock("@multica/core/auth", () => ({ useAuthStore: () => "u1" }));
 vi.mock("@multica/core/hooks", () => ({ useWorkspaceId: () => "workspace-1" }));
 vi.mock("@multica/core/paths", () => ({
   useCurrentWorkspace: () => ({
@@ -572,13 +573,11 @@ describe("ProjectResourcesSection — github_repo checkout ref", () => {
     await waitFor(() => expect(clipboard.copyText).toHaveBeenCalledWith("https://github.com/multica-ai/multica"));
   });
 
-  // Picking a folder needs this machine's daemon, so web keeps the entry and
-  // says where it works instead.
-  it("tells web that folders are added from the desktop app", async () => {
+  it("offers shared folders from the local folder entry on web", async () => {
     renderWithI18n(<ProjectResourcesSection projectId="p1" />);
     fireEvent.click(screen.getByRole("button", { name: "Add" }));
     const item = await screen.findByRole("menuitem", { name: /^Local folder/ });
-    expect(item.getAttribute("aria-disabled")).toBe("true");
-    expect(item.textContent).toContain("Only in the desktop app");
+    expect(item.getAttribute("aria-disabled")).not.toBe("true");
+    expect(item.textContent).toContain("Shared folders");
   });
 });

@@ -636,6 +636,7 @@ import {
   EMPTY_LIST_GITHUB_INSTALLATIONS_RESPONSE,
   EMPTY_LIST_GITHUB_REPOSITORIES_RESPONSE,
   RuntimeModelListRequestSchema,
+  SharedFolderSchema,
   MALFORMED_RUNTIME_MODEL_LIST_REQUEST,
   SkillSchema,
   EMPTY_SKILL,
@@ -3684,6 +3685,19 @@ export class ApiClient {
       },
       { endpoint: "GET /api/runtimes/{id}/models/{requestId}" },
     );
+  }
+
+  async listSharedFolders(workspaceId: string, runtimeId: string, path: string, signal?: AbortSignal) {
+    const endpoint = `/api/runtimes/${runtimeId}/shared-folders`;
+    const raw = await this.fetch<unknown>(`${endpoint}?${new URLSearchParams({ path })}`, {
+      headers: workspaceHeader({ workspaceId }),
+      signal,
+    });
+    const result = parseWithFallback<ReturnType<typeof SharedFolderSchema.parse> | null>(
+      raw, SharedFolderSchema, null, { endpoint },
+    );
+    if (!result || result.path !== path) throw new Error("Invalid shared folder response");
+    return result;
   }
 
   async initiateListLocalSkills(

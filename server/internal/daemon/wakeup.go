@@ -186,7 +186,7 @@ func (d *Daemon) runTaskWakeupConnection(ctx context.Context, runtimeIDs []strin
 	// close(writes), and the sender holds sendMu across its non-blocking send.
 	var sendMu sync.Mutex
 	sendClosed := false
-	wsRPCGeneration := d.wsRPC.attach(func(frame []byte) (*wsOutbound, error) {
+	sendFrame := func(frame []byte) (*wsOutbound, error) {
 		sendMu.Lock()
 		defer sendMu.Unlock()
 		if sendClosed {
@@ -199,7 +199,8 @@ func (d *Daemon) runTaskWakeupConnection(ctx context.Context, runtimeIDs []strin
 		default:
 			return nil, errWSRPCWriteBufferFull
 		}
-	})
+	}
+	wsRPCGeneration := d.wsRPC.attach(sendFrame)
 	// A (re)connect may be a freshly-upgraded server: re-probe the batch claim
 	// route rather than staying on the legacy fallback forever (MUL-4257).
 	d.batchClaimUnsupported.Store(false)
@@ -213,7 +214,7 @@ func (d *Daemon) runTaskWakeupConnection(ctx context.Context, runtimeIDs []strin
 
 	errCh := make(chan error, 1)
 	go func() {
-		errCh <- d.readTaskWakeupMessagesForConnection(conn, taskWakeups, wsRPCGeneration)
+		errCh <- d.readTaskWakeupMessagesForConnection(conn, taskWakeups, wsRPCGeneration, sendFrame)
 	}()
 
 	// Defer cleanup must shut goroutines down in this order:
@@ -382,11 +383,12 @@ func (d *Daemon) handleWSHeartbeatAckForConnection(ctx context.Context, ack *Hea
 }
 
 func (d *Daemon) readTaskWakeupMessages(conn *websocket.Conn, taskWakeups chan<- taskWakeup) error {
-	return d.readTaskWakeupMessagesForConnection(conn, taskWakeups, d.wsRPC.currentGeneration())
+	return d.readTaskWakeupMessagesForConnection(conn, taskWakeups, d.wsRPC.currentGeneration(), nil)
 }
 
-func (d *Daemon) readTaskWakeupMessagesForConnection(conn *websocket.Conn, taskWakeups chan<- taskWakeup, wsRPCGeneration uint64) error {
+func (d *Daemon) readTaskWakeupMessagesForConnection(conn *websocket.Conn, taskWakeups chan<- taskWakeup, wsRPCGeneration uint64, sendFrame func([]byte) (*wsOutbound, error)) error {
 	d.configureTaskWakeupReadLiveness(conn)
+	folderSlots := make(chan struct{}, 4)
 	for {
 		_, raw, err := conn.ReadMessage()
 		if err != nil {
@@ -401,6 +403,23 @@ func (d *Daemon) readTaskWakeupMessagesForConnection(conn *websocket.Conn, taskW
 			continue
 		}
 		switch msg.Type {
+		case protocol.EventDaemonSharedFolders:
+			var req protocol.SharedFoldersRequest
+			if sendFrame == nil || !sharedFoldersEnabled() || json.Unmarshal(msg.Payload, &req) != nil || len(req.ID) != 36 {
+				continue
+			}
+			select {
+			case folderSlots <- struct{}{}:
+				go func() {
+					defer func() { <-folderSlots }()
+					result := protocol.SharedFoldersResult{ID: req.ID, Listing: readSharedFolders(protocol.SharedRoot, req.Path)}
+					frame := marshalRaw(protocol.Message{Type: protocol.EventDaemonSharedFoldersResult, Payload: marshalRaw(result)})
+					if len(frame) <= 64*1024 { // daemonws read limit
+						_, _ = sendFrame(frame)
+					}
+				}()
+			default:
+			}
 		case protocol.EventDaemonTaskAvailable:
 			var payload protocol.TaskAvailablePayload
 			if len(msg.Payload) > 0 {

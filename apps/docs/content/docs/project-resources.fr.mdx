@@ -50,13 +50,17 @@ Pour les grands monorepos, vous pouvez configurer en option le sparse checkout G
 
 ## Ajouter un répertoire local
 
-L'interface d'ajout d'un répertoire local n'existe que dans l'application de bureau, car les navigateurs ne peuvent pas sélectionner de dossiers sur votre ordinateur.
+Démarrez le daemon d'un runtime qui vous appartient avec `MULTICA_SHARED_ROOT=/shared`. Une fois le runtime en ligne, ouvrez **Ressources → Ajouter** et choisissez **Dossier local...** sur le Web ou **Dossiers partagés** dans l'application de bureau.
+
+Choisissez la machine, ouvrez un dossier accessible en écriture sous `/shared` et cliquez sur **Sélectionner le dossier**. Le sélecteur ne suit pas les liens symboliques. Choisissez **Modifier directement** ou, pour un dépôt Git, **Exécuter en parallèle** (worktree), puis **Ajouter un dossier**. La limite reste d'un dossier par projet et par daemon, quel que soit le sélecteur.
 
 <Callout type="warning">
 **Réservez cette option aux cas particuliers ; ne la choisissez pas par commodité.** `local_directory` existe pour les personnes qui n'ont pas d'autre choix, typiquement un projet de jeu dont le checkout pèse des dizaines de gigaoctets et qu'il est impossible de recloner à chaque exécution.
 
 Si votre répertoire est un dépôt git ordinaire que vous pouvez cloner, utilisez plutôt `github_repo` : il utilise le mode worktree par défaut, et les exécutions sur un même dépôt peuvent avoir lieu simultanément, sans limite de nombre. Un `local_directory` traite une exécution à la fois par défaut ; si le répertoire est un dépôt git, vous pouvez activer le mode worktree pour retrouver le parallélisme (voir [Comment les exécutions partagent le répertoire](#comment-les-exécutions-partagent-le-répertoire)). En cas de doute, comparez d'abord les deux types de ressources en haut de la page.
 </Callout>
+
+### Utiliser le sélecteur natif de l'application de bureau
 
 <Steps>
 <Step>
@@ -71,7 +75,7 @@ Pour un projet existant, suivez les étapes ci-dessous depuis **Ressources** sur
 </Step>
 <Step>
 
-Cliquez sur **Ajouter**, choisissez **Dossier local...**, puis sélectionnez le dossier à utiliser. La boîte de dialogue qui s'ouvre affiche le chemin ; cliquez sur **Changer...** pour en choisir un autre. Cette option est indisponible dans un navigateur, quand le daemon local est hors ligne ou quand cet ordinateur a déjà un dossier pour le projet.
+Cliquez sur **Ajouter**, choisissez **Dossier local...**, puis sélectionnez le dossier à utiliser. La boîte de dialogue qui s'ouvre affiche le chemin ; cliquez sur **Changer...** pour en choisir un autre.
 
 </Step>
 <Step>

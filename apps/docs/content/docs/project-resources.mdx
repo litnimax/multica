@@ -50,13 +50,17 @@ For large monorepos, you can configure optional Git cone-mode sparse checkout (`
 
 ## Add a local directory
 
-The UI for adding a local directory is Desktop-only, because browsers cannot pick folders on your computer.
+Start the daemon with `MULTICA_SHARED_ROOT=/shared` on a runtime you own. Once it's online, open **Resources → Add** and choose **Local folder...** on Web or **Shared folders** on Desktop.
+
+Choose the machine, browse to a writable folder under `/shared`, and click **Select folder**. The picker does not follow symlinks. Choose **Edit directly** or, for a Git repository, **Run in parallel** (worktree), then **Add folder**. The same limit applies to both pickers: one folder per project per daemon.
 
 <Callout type="warning">
 **This is for special cases; do not pick it just because it is convenient.** `local_directory` exists for people who have no other option — the canonical case is a game project whose checkout is tens of gigabytes, where re-cloning per run is simply not viable.
 
 If your directory is an ordinary git repo you can clone, use `github_repo` instead: it uses worktree mode by default, so any number of runs on the same repo can proceed at once. A `local_directory` processes one run at a time by default; if the directory is a git repo you can opt into worktree mode to get concurrency back (see [How runs share the directory](#how-runs-share-the-directory)). If you are unsure, compare the two resource types at the top of this page.
 </Callout>
+
+### Use the native Desktop folder picker
 
 <Steps>
 <Step>
@@ -71,7 +75,7 @@ For an existing project, follow the steps below from **Resources** on the projec
 </Step>
 <Step>
 
-Click **Add**, choose **Local folder...**, then pick the folder to use. The dialog that opens shows the path; click **Change...** to pick another. The option is unavailable in a browser, while the local daemon is offline, or when this computer already has a folder for the project.
+Click **Add**, choose **Local folder...**, then pick the folder to use. The dialog that opens shows the path; click **Change...** to pick another.
 
 </Step>
 <Step>
