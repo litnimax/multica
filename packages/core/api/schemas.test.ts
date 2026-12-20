@@ -62,6 +62,7 @@ import {
   RuntimeUsageListSchema,
   SendChatMessageResponseSchema,
   SquadBriefsResponseSchema,
+  SquadMemberListSchema,
   SquadListSchema,
   SquadSchema,
   SourceContextPreviewSchema,
@@ -1325,6 +1326,14 @@ describe("SquadListSchema member preview drift", () => {
   it("falls back to leader handoff for an unknown mode", () => {
     expect(SquadSchema.parse({ ...baseSquad, handoff_mode: "round_robin" }).handoff_mode).toBe("leader");
     expect(SquadSchema.parse({ ...baseSquad, handoff_mode: "direct" }).handoff_mode).toBe("direct");
+  });
+});
+
+describe("SquadMemberListSchema", () => {
+  it("preserves fresh and defaults missing or unknown policies to resume", () => {
+    const row = { id: "m", squad_id: "s", member_type: "agent", member_id: "a", created_at: "" };
+    const members = SquadMemberListSchema.parse([row, { ...row, session_policy: "future" }, { ...row, session_policy: "fresh" }]);
+    expect(members.map((member) => member.session_policy)).toEqual(["resume", "resume", "fresh"]);
   });
 });
 

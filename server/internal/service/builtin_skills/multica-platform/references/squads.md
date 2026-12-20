@@ -70,6 +70,7 @@ multica squad member list <squad-id> --output json
 multica squad member add <squad-id> --member-id <id> --type agent|member --role <role> --output json
 multica squad member remove <squad-id> --member-id <id> --type agent|member
 multica squad member set-role <squad-id> --member-id <id> --member-type agent|member --role <role> --output json
+multica squad member set-session <squad-id> fresh --member-id <agent-id>
 ```
 
 Squad leader evaluation command:
@@ -135,6 +136,10 @@ leader and every agent member read it, so write it for both.
 
 - `member_type` — `agent` or `member`.
 - `member_id` — ID of the agent or workspace member.
+- `session_policy` — agent members default to `resume`. On issues assigned to
+  the squad, `fresh` starts each run without the previous session or managed
+  work directory. Include the exact revision and any required report IDs in
+  the handoff so the agent can focus on the current request.
 - `role` — roster role label. A non-empty `role` appears in the leader briefing
   roster. It does not create scheduling, permissions, or routing behavior.
 

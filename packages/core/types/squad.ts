@@ -1,3 +1,5 @@
+export type SquadSessionPolicy = "resume" | "fresh";
+
 export type SquadMemberType = "agent" | "member";
 
 export type SquadActivityOutcome = "action" | "no_action" | "failed";
@@ -38,6 +40,7 @@ export interface Squad {
 }
 
 export interface SquadMember {
+  session_policy?: SquadSessionPolicy;
   id: string;
   squad_id: string;
   member_type: SquadMemberType;

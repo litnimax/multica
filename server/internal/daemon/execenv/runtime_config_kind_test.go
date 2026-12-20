@@ -55,6 +55,15 @@ func TestTaskKindHasIssueContext(t *testing.T) {
 	}
 }
 
+func TestFreshSquadCommentBrief(t *testing.T) {
+	brief := buildMetaSkillContent("claude", TaskContextForEnv{
+		IssueID: "issue", TriggerCommentID: "comment", FocusedSquadComment: true,
+	})
+	if !strings.Contains(brief, "Skip the general comment scan") || strings.Contains(brief, "Catch up on the comment history") {
+		t.Fatalf("unexpected fresh comment workflow: %s", brief)
+	}
+}
+
 // TestBuildMetaSkillContentBriefContent pins that buildMetaSkillContent
 // renders the (now sole) brief: the `issue get` one-liner is present and
 // the retired legacy verbose description is not.

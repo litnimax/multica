@@ -409,6 +409,7 @@ export type {
   Squad,
   SquadMember,
   SquadMemberType,
+  SquadSessionPolicy,
   SquadMemberPreview,
   SquadActivityLog,
   SquadActivityOutcome,

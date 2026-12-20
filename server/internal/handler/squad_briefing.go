@@ -51,11 +51,9 @@ Your responsibilities, in order:
    Roster below — prefer the member whose skills cover the work.
 2. **Delegate by @mention.** Post a single comment on this issue that
    @mentions the chosen member(s) and tells them what to do.
-   - **Be terse.** Every Multica agent already has full context of the
-     issue (title, description, all prior comments, attachments) and
-     the surrounding workspace. Do NOT restate or summarise the
-     issue body, prior discussion, or known facts in your delegation
-     comment — they read it themselves.
+   - **Be terse.** Members can read the issue. For members marked
+     "fresh session", include the exact revision and references to any
+     required reports or attachments. They skip the general history scan.
    - Say only what cannot be inferred from the issue: who you're
      picking, why them (one short clause), and any *additional*
      constraints, hints, or sequencing you want them to follow.
@@ -441,7 +439,11 @@ func renderMemberRow(ctx context.Context, q *db.Queries, m db.SquadMember, skill
 		}
 		// Agents carry skills; surfacing them lets the leader delegate by
 		// capability instead of guessing from the free-text role label.
-		return formatRosterRow(ag.Name, "agent", role, agentSkillsRosterSegment(skillNamesByAgentID, skillsLoaded, id), formatMention(ag.Name, "agent", id))
+		kind := "agent"
+		if m.SessionPolicy == "fresh" {
+			kind = "agent (fresh session)"
+		}
+		return formatRosterRow(ag.Name, kind, role, agentSkillsRosterSegment(skillNamesByAgentID, skillsLoaded, id), formatMention(ag.Name, "agent", id))
 	case "member":
 		user, err := q.GetUser(ctx, m.MemberID)
 		if err != nil {

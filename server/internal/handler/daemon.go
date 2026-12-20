@@ -4210,8 +4210,28 @@ func (h *Handler) buildClaimedTaskResponse(r *http.Request, task *db.AgentTaskQu
 			resp.TriggerCommentContent = "The newest triggering comment is no longer available. Address every earlier comment included below."
 		}
 
+		// Read the current membership at claim time. A participant can have
+		// different policies on different squads, even on the same runtime.
+		if resp.IssueAssigneeType == "squad" && issue.AssigneeID.Valid {
+			fresh, err := h.Queries.SquadMemberStartsFresh(r.Context(), db.SquadMemberStartsFreshParams{
+				WorkspaceID: issue.WorkspaceID, ID: issue.AssigneeID, MemberID: task.AgentID,
+			})
+			if err != nil {
+				slog.Error("issue claim: load squad session policy", "task_id", uuidToString(task.ID), "error", err)
+				return resp, deliveredCommentIDs, issueSnapshot, agentSkillCount, builtinSkillCount, &claimBuildFailure{
+					outcome: "error_squad_session_policy", status: http.StatusInternalServerError,
+					message: "failed to load squad session policy",
+				}
+			}
+			resp.FreshSquadSession = fresh
+		}
+
 		// Resolve the prior agent session / workdir to resume.
-		if task.RerunOfTaskID.Valid && !service.IsFreshRerun(*task) {
+		switch {
+		case resp.FreshSquadSession:
+			// Leave both empty, including on retries and reruns. Managed
+			// checkouts still share the daemon's Git object cache.
+		case task.RerunOfTaskID.Valid && !service.IsFreshRerun(*task):
 			// Manual retry: resume precisely from the source task the user
 			// clicked, NOT the most-recent (agent, issue) row — a parallel task
 			// on the same issue must never hijack the resume (MUL-4869). The
@@ -4272,7 +4292,7 @@ func (h *Handler) buildClaimedTaskResponse(r *http.Request, task *db.AgentTaskQu
 				)
 				resp.PriorSessionResumeUnavailable = true
 			}
-		} else if !task.ForceFreshSession {
+		case !task.ForceFreshSession:
 			// Non-rerun follow-up on the same issue: resume the most recent
 			// (agent, issue) session so the agent keeps the issue's conversation
 			// context across turns. The "Focus on the comment below" guard in
@@ -4309,7 +4329,7 @@ func (h *Handler) buildClaimedTaskResponse(r *http.Request, task *db.AgentTaskQu
 			}); err == nil && missing {
 				resp.PriorSessionResumeUnavailable = true
 			}
-		} else if task.RetryOfTaskID.Valid {
+		case task.RetryOfTaskID.Valid:
 			// Automatic retry that must start a fresh session: continue in the
 			// parent's workdir, never its session. A force_fresh task with no
 			// retry lineage still resumes nothing.

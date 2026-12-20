@@ -125,6 +125,20 @@ UPDATE squad_member SET role = $4
 WHERE squad_id = $1 AND member_type = $2 AND member_id = $3
 RETURNING *;
 
+-- name: UpdateSquadMemberSessionPolicy :one
+UPDATE squad_member SET session_policy = $3
+WHERE squad_id = $1 AND member_type = 'agent' AND member_id = $2
+RETURNING *;
+
+-- name: SquadMemberStartsFresh :one
+SELECT EXISTS (
+    SELECT 1 FROM squad_member sm
+    JOIN squad s ON s.id = sm.squad_id
+    WHERE s.workspace_id = $1 AND s.id = $2 AND s.archived_at IS NULL
+      AND sm.member_type = 'agent' AND sm.member_id = $3
+      AND sm.session_policy = 'fresh'
+);
+
 -- name: IsSquadMember :one
 SELECT EXISTS(
     SELECT 1 FROM squad_member

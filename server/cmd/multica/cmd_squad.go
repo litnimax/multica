@@ -397,10 +397,17 @@ func runSquadMemberList(cmd *cobra.Command, args []string) error {
 	}
 
 	w := tabwriter.NewWriter(os.Stdout, 0, 4, 2, ' ', 0)
-	fmt.Fprintln(w, "MEMBER ID\tTYPE\tROLE")
+	fmt.Fprintln(w, "MEMBER ID\tTYPE\tROLE\tSESSION")
 	for _, m := range members {
-		fmt.Fprintf(w, "%s\t%s\t%s\n",
-			strVal(m, "member_id"), strVal(m, "member_type"), strVal(m, "role"))
+		policy := "-"
+		if strVal(m, "member_type") == "agent" {
+			policy = strVal(m, "session_policy")
+			if policy == "" {
+				policy = "resume"
+			}
+		}
+		fmt.Fprintf(w, "%s\t%s\t%s\t%s\n",
+			strVal(m, "member_id"), strVal(m, "member_type"), strVal(m, "role"), policy)
 	}
 	return w.Flush()
 }
@@ -452,7 +459,42 @@ func runSquadMemberAdd(cmd *cobra.Command, args []string) error {
 	return nil
 }
 
-// ── Member Set Role ─────────────────────────────────────────────────────────
+// ── Member Settings ─────────────────────────────────────────────────────────
+
+var squadMemberSetSessionCmd = &cobra.Command{
+	Use:   "set-session <squad-id> <resume|fresh>",
+	Short: "Set an agent's session policy for issues assigned to this squad",
+	Args:  exactArgs(2),
+	RunE:  runSquadMemberSetSession,
+}
+
+func runSquadMemberSetSession(cmd *cobra.Command, args []string) error {
+	memberID, _ := cmd.Flags().GetString("member-id")
+	if memberID == "" {
+		return fmt.Errorf("--member-id is required")
+	}
+	if args[1] != "resume" && args[1] != "fresh" {
+		return fmt.Errorf("session policy must be resume or fresh")
+	}
+	client, err := newAPIClient(cmd)
+	if err != nil {
+		return err
+	}
+	ctx, cancel := cli.APIContext(context.Background())
+	defer cancel()
+
+	body := map[string]string{"member_id": memberID, "session_policy": args[1]}
+	var result map[string]any
+	if err := client.PatchJSON(ctx, "/api/squads/"+args[0]+"/members/session-policy", body, &result); err != nil {
+		return fmt.Errorf("set member session policy: %w", err)
+	}
+	output, _ := cmd.Flags().GetString("output")
+	if output == "json" {
+		return cli.PrintJSON(os.Stdout, result)
+	}
+	fmt.Fprintf(os.Stderr, "Member %s session policy set to %s.\n", memberID, args[1])
+	return nil
+}
 
 var squadMemberSetRoleCmd = &cobra.Command{
 	Use:   "set-role <squad-id>",
@@ -656,6 +698,9 @@ func init() {
 	squadMemberRemoveCmd.Flags().String("type", "agent", "Member type: agent or member")
 	squadMemberRemoveCmd.Flags().String("output", "table", "Output format: table or json")
 
+	squadMemberSetSessionCmd.Flags().String("member-id", "", "Agent ID (required)")
+	squadMemberSetSessionCmd.Flags().String("output", "json", "Output format: table or json")
+
 	// member set-role
 	squadMemberSetRoleCmd.Flags().String("member-id", "", "Member or agent ID (required)")
 	squadMemberSetRoleCmd.Flags().String("member-type", "agent", "Member type: agent or member")
@@ -670,6 +715,7 @@ func init() {
 	squadMemberCmd.AddCommand(squadMemberAddCmd)
 	squadMemberCmd.AddCommand(squadMemberRemoveCmd)
 	squadMemberCmd.AddCommand(squadMemberSetRoleCmd)
+	squadMemberCmd.AddCommand(squadMemberSetSessionCmd)
 
 	squadCmd.AddCommand(squadListCmd)
 	squadCmd.AddCommand(squadGetCmd)

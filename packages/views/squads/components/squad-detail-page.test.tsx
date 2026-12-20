@@ -16,6 +16,7 @@ const mocks = vi.hoisted(() => ({
   copyText: vi.fn(),
   api: {
     updateSquad: vi.fn(),
+    updateSquadMemberSessionPolicy: vi.fn(),
     deleteSquad: vi.fn(),
     removeSquadMember: vi.fn(),
   },
@@ -278,6 +279,17 @@ describe("SquadDetailPage", () => {
 
     const recent = section("Recent work");
     expect(within(recent).getByRole("link", { name: /Fix login/ })).toHaveAttribute("href", "/acme/issues/ARIE-2");
+  });
+
+  it("sets a session policy only on an agent in this squad", async () => {
+    const user = userEvent.setup();
+    renderPage();
+    await user.click(screen.getByRole("button", { name: "Actions for Kappa" }));
+    expect(await screen.findByRole("menuitemradio", { name: "Resume session" })).toHaveAttribute("aria-checked", "true");
+    await user.click(screen.getByRole("menuitemradio", { name: "Start fresh each run" }));
+    expect(mocks.api.updateSquadMemberSessionPolicy).toHaveBeenCalledWith("sq-1", "agent-2", "fresh");
+    await user.click(screen.getByRole("button", { name: "Actions for Jiayuan" }));
+    expect(screen.queryByRole("menuitemradio")).toBeNull();
   });
 
   it("keeps per-member actions in the row menu", async () => {

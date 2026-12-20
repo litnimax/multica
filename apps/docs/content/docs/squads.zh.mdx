@@ -58,6 +58,8 @@ import { SquadDemo } from "@/components/demos/squad-demo";
 
 智能体成员在分配给本小队的任务上领取运行时，Multica 会在它的指令后追加一段 **Squad Member Brief（小队成员说明）**：它在小队里的角色、其他成员及可直接复制的 mention markdown、小队指令，以及当前协作方式下怎么交接。能管理小队的人可以在小队详情页的 **成员实际会收到什么** 里，按智能体预览实际注入的内容。
 
+对于分配给小队的任务，可在智能体的成员菜单中设置**会话策略**。默认的**继续上次会话**会恢复该智能体在此任务中最近可用的会话。选择**每次运行都新建会话**后，智能体会跳过之前的会话和托管工作目录，处理评论时只关注当前请求和明确引用的材料。请在交接评论中写明提交 SHA 和报告 ID。智能体仍可访问任务和本地 Git 缓存。
+
 ## 协作方式
 
 小队详情页的 **协作方式** 决定成员做完一步后由谁选下一步。只有能管理小队的人可以修改。
@@ -136,6 +138,7 @@ multica squad member add <squad-id> \
  --member-id <agent-or-member-id> \
  --type agent \
  --role "负责前端实现"
+multica squad member set-session <squad-id> fresh --member-id <agent-id>
 multica squad update <squad-id> --handoff-mode direct
 multica squad briefs <squad-id> --agent <agent-name-or-id>
 ```

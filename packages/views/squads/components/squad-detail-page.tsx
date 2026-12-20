@@ -53,6 +53,8 @@ import {
   DropdownMenu,
   DropdownMenuContent,
   DropdownMenuItem,
+  DropdownMenuGroup,
+  DropdownMenuLabel,
   DropdownMenuRadioGroup,
   DropdownMenuRadioItem,
   DropdownMenuSeparator,
@@ -97,7 +99,7 @@ import {
   PickerEmpty,
 } from "../../issues/components/pickers/property-picker";
 import { toast } from "sonner";
-import type { Issue, Squad, SquadHandoffMode, SquadMember, SquadMemberStatus, Agent, MemberWithUser } from "@multica/core/types";
+import type { Issue, Squad, SquadHandoffMode, SquadSessionPolicy, SquadMember, SquadMemberStatus, Agent, MemberWithUser } from "@multica/core/types";
 import { matchesPinyin } from "../../editor/extensions/pinyin-match";
 import { SquadBriefsSection, SquadHandoffSection } from "./squad-handoff-sections";
 
@@ -224,6 +226,14 @@ export function SquadDetailPage() {
     onSuccess: () => { refetchMembers(); refreshBriefs(); toast.success(t(($) => $.toasts.role_updated)); },
     onError: (err) =>
       toast.error(err instanceof Error && err.message ? err.message : t(($) => $.toasts.role_update_failed)),
+  });
+
+  const sessionPolicyMut = useMutation({
+    mutationFn: ({ id, policy }: { id: string; policy: SquadSessionPolicy }) =>
+      api.updateSquadMemberSessionPolicy(squadId, id, policy),
+    onSuccess: () => Promise.all([refetchMembers(), refreshBriefs()]),
+    onError: (err) =>
+      toast.error(err instanceof Error && err.message ? err.message : t(($) => $.toasts.update_failed)),
   });
 
   const setLeaderMut = useMutation({
@@ -459,6 +469,8 @@ export function SquadDetailPage() {
           onAddMemberClick={() => setShowAddMember(true)}
           onSetLeader={(id) => setLeaderMut.mutate(id)}
           onRemoveMember={(m) => removeMemberMut.mutate(m)}
+          onSetSessionPolicy={(id, policy) => sessionPolicyMut.mutate({ id, policy })}
+          sessionPolicyPending={sessionPolicyMut.isPending}
           onUpdateRole={async (m, role) => { await updateRoleMut.mutateAsync({ member: m, role }); }}
           setLeaderPending={setLeaderMut.isPending}
         />
@@ -601,6 +613,8 @@ function SquadMembersSection({
   onSetLeader,
   onRemoveMember,
   onUpdateRole,
+  onSetSessionPolicy,
+  sessionPolicyPending,
   setLeaderPending,
 }: {
   members: SquadMember[];
@@ -615,6 +629,8 @@ function SquadMembersSection({
   onAddMemberClick: () => void;
   onSetLeader: (agentId: string) => void;
   onRemoveMember: (m: SquadMember) => void;
+  onSetSessionPolicy: (id: string, policy: SquadSessionPolicy) => void;
+  sessionPolicyPending: boolean;
   onUpdateRole: (m: SquadMember, role: string) => Promise<void>;
   setLeaderPending: boolean;
 }) {
@@ -740,6 +756,25 @@ function SquadMembersSection({
                           <Crown className="size-3.5" />
                           {t(($) => $.members_tab.make_leader_tooltip)}
                         </DropdownMenuItem>
+                      )}
+                      {canManage && m.member_type === "agent" && (
+                        <DropdownMenuGroup>
+                          <DropdownMenuSeparator />
+                          <DropdownMenuLabel>{t(($) => $.members_tab.session_policy)}</DropdownMenuLabel>
+                          <DropdownMenuRadioGroup
+                            value={m.session_policy ?? "resume"}
+                            onValueChange={(value) => {
+                              if (value === "fresh" || value === "resume") onSetSessionPolicy(m.member_id, value);
+                            }}
+                          >
+                            <DropdownMenuRadioItem value="resume" disabled={sessionPolicyPending}>
+                              {t(($) => $.members_tab.session_resume)}
+                            </DropdownMenuRadioItem>
+                            <DropdownMenuRadioItem value="fresh" disabled={sessionPolicyPending}>
+                              {t(($) => $.members_tab.session_fresh)}
+                            </DropdownMenuRadioItem>
+                          </DropdownMenuRadioGroup>
+                        </DropdownMenuGroup>
                       )}
                       {canRemove && (
                         <>
