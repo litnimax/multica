@@ -101,11 +101,22 @@ func TestProjectCredentials(t *testing.T) {
 		dir := t.TempDir()
 		fill(t, dir, repo, "fake-password")
 		fill(t, dir, other, "fake-password")
+		file := filepath.Join(dir, "task.json")
+		t.Setenv("MULTICA_TASK_ENV_FILE", file)
+		t.Setenv("MULTICA_TOKEN", "stale")
+		if err := os.WriteFile(file, []byte(`{"active":true,"env":{"MULTICA_TOKEN":"fake-task"}}`), 0600); err != nil {
+			t.Fatal(err)
+		}
+		fill(t, dir, repo, "fake-password")
 		before := calls.Load()
 		fill(t, dir, repo+"/nested", "")
 		fill(t, dir, repo+"2", "host")
 		fill(t, dir, "http://git.example.org/team/project.git", "host")
 		fill(t, dir, "https://wrong.example.org/team/project.git", "host")
+		if err := os.Remove(file); err != nil {
+			t.Fatal(err)
+		}
+		fill(t, dir, repo, "")
 		if calls.Load() != before {
 			t.Error("helper called for unrelated URL")
 		}

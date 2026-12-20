@@ -9,13 +9,6 @@ import (
 	"strings"
 )
 
-type projectCredentialsKey struct{}
-
-type projectCredentials struct {
-	settings  []projectSetting
-	taskToken string
-}
-
 type projectSetting struct {
 	section, repoURL, key, value string
 }
@@ -27,10 +20,11 @@ func (s projectSetting) configKey() string {
 // WithProjectCredentials scopes daemon Git commands to a task's dynamic
 // credential helper, including lazy fetches during checkout.
 func WithProjectCredentials(ctx context.Context, repoURL, helperURL, taskToken string) context.Context {
-	return context.WithValue(ctx, projectCredentialsKey{}, &projectCredentials{
-		settings:  projectCredentialSettings(repoURL, helperURL),
-		taskToken: taskToken,
-	})
+	auth := remoteAuthEnv{taskToken: taskToken, secrets: []string{taskToken}}
+	for _, setting := range projectCredentialSettings(repoURL, helperURL) {
+		auth.config = append(auth.config, [2]string{setting.configKey(), setting.value})
+	}
+	return context.WithValue(ctx, remoteAuthEnvKey{}, auth)
 }
 
 // ProjectCredentialEnv appends settings after existing Git config entries.
@@ -84,6 +78,7 @@ func projectCredentialSettings(repoURL, helperURL string) []projectSetting {
       path=*) path=${line#*=} ;;
     esac
   done
+  `+loadGitTaskToken+`
   if [ "$protocol" = https ] && [ "$host" = %s ] && [ "$path" = %s ] && [ -n "$MULTICA_TOKEN" ]; then
     printf 'Authorization: Bearer %%s\n' "$MULTICA_TOKEN" | curl -q -fsS --noproxy '*' --max-time 10 -H @- -H 'Content-Type: text/plain' --data-binary %s %s || echo quit=true
   else

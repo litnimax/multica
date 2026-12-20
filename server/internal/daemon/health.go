@@ -22,8 +22,9 @@ import (
 
 // HealthResponse is returned by the daemon's local health endpoint.
 type HealthResponse struct {
-	Status string `json:"status"`
-	PID    int    `json:"pid"`
+	CommandFallbacks int    `json:"command_fallbacks,omitempty"`
+	Status           string `json:"status"`
+	PID              int    `json:"pid"`
 	// OS is the daemon's runtime.GOOS. The desktop app compares it against its
 	// own host OS to detect a daemon it cannot manage — e.g. a Windows desktop
 	// reaching a Linux daemon inside WSL2 over localhost forwarding. The
@@ -56,6 +57,9 @@ type HealthResponse struct {
 	// surfaced here so `daemon status` can say who manages the daemon instead
 	// of leaving the user to guess why a daemon they never started is running.
 	LaunchedBy string `json:"launched_by,omitempty"`
+	// Local Desktop settings only. Never include hook definitions or paths.
+	CodexInheritUserHooks bool `json:"codex_inherit_user_hooks"`
+	CodexHooksEnvOverride bool `json:"codex_hooks_env_override"`
 	// ActiveTaskCount remains the compatibility/safety count of every claimed
 	// handleTask lifecycle. The additive counters split actual provider
 	// execution from local-directory parking for throughput and diagnostics.
@@ -606,12 +610,15 @@ func (d *Daemon) healthHandler(startedAt time.Time) http.HandlerFunc {
 			ServerURL:             d.cfg.ServerBaseURL,
 			CLIVersion:            d.cfg.CLIVersion,
 			CLICommit:             d.cfg.CLICommit,
+			CodexInheritUserHooks: d.cfg.CodexInheritUserHooks,
+			CodexHooksEnvOverride: d.cfg.CodexHooksEnvOverride,
 			ActiveTaskCount:       d.activeTasks.Load(),
 			RunningTaskCount:      d.runningTasks.Load(),
 			ResourceWaitTaskCount: d.resourceWaitTasks.Load(),
 			Agents:                agents,
 			SkippedAgents:         d.skippedAgentsSnapshot(),
 
+			CommandFallbacks:    d.fallbackCount(),
 			ReloadPendingReason: d.reloadPending(),
 			Workspaces:          wsList,
 			ActiveTasks:         activeSummaries,
@@ -790,6 +797,8 @@ func (d *Daemon) repoCheckoutHandler() http.HandlerFunc {
 			return
 		}
 
+		var managedToken *managedRepoToken
+		checkoutCtx := r.Context()
 		var gitIdentity *repocache.GitIdentityConfig
 		registeredURL := req.URL
 		var err error
@@ -798,18 +807,35 @@ func (d *Daemon) repoCheckoutHandler() http.HandlerFunc {
 			// workspace aliases, which can select a different transport or port.
 			helper := projectCredentialURL(d.cfg.HealthPort)
 			token := strings.TrimSpace(strings.TrimPrefix(r.Header.Get("Authorization"), "Bearer "))
-			ctx := repocache.WithProjectCredentials(r.Context(), req.URL, helper, token)
-			r = r.WithContext(ctx)
+			checkoutCtx = repocache.WithProjectCredentials(checkoutCtx, req.URL, helper, token)
 			gitIdentity = &repocache.GitIdentityConfig{SourceRepoURL: req.URL, CredentialHelperURL: helper, ProjectCredentials: true}
-			if _, err = d.refreshWorkspaceRepos(ctx, req.WorkspaceID); err == nil && d.repoCache.Lookup(req.WorkspaceID, req.URL) == "" {
-				err = d.syncWorkspaceReposContext(ctx, req.WorkspaceID, []RepoData{{URL: req.URL}})
+			if _, err = d.refreshWorkspaceRepos(checkoutCtx, req.WorkspaceID); err == nil && d.repoCache.Lookup(req.WorkspaceID, req.URL) == "" {
+				err = d.syncWorkspaceReposContext(checkoutCtx, req.WorkspaceID, []RepoData{{URL: req.URL}})
 			}
 		} else {
-			registeredURL, err = d.ensureRepoReady(r.Context(), req.WorkspaceID, req.URL)
+			// Resolve Managed Bot auth after the settings refresh inside readiness.
+			// Reuse the same token for the initial clone and worktree identity.
+			if d.client != nil {
+				managedToken = &managedRepoToken{client: d.client, workspaceID: req.WorkspaceID}
+				checkoutCtx = repocache.WithRemoteAuth(checkoutCtx, d.managedCacheRemoteAuth(managedToken, activeTask, req.URL))
+			}
+			registeredURL, err = d.ensureRepoReady(checkoutCtx, req.WorkspaceID, req.URL)
 		}
 		if err != nil {
 			if r.Context().Err() != nil {
 				d.logger.Debug("repo checkout readiness cancelled", "url", req.URL, "error", err)
+				return
+			}
+			if tokenErr := managedToken.failure(); tokenErr != nil {
+				// The clone most likely failed for want of the token; report
+				// the cause the user can act on rather than Git's prompt error.
+				d.logger.Warn("repo checkout: failed to resolve managed GitHub App token for cache sync",
+					"workspace_id", req.WorkspaceID,
+					"task_id", activeTask.TaskID,
+					"error", tokenErr,
+					"sync_error", err,
+				)
+				http.Error(w, "failed to verify workspace GitHub App repository access: "+tokenErr.Error(), http.StatusBadGateway)
 				return
 			}
 			statusCode := http.StatusInternalServerError
@@ -821,6 +847,10 @@ func (d *Daemon) repoCheckoutHandler() http.HandlerFunc {
 			return
 		}
 		req.URL = registeredURL
+		effectiveGitMode := d.checkoutGitIdentityMode(activeTask)
+		if gitIdentity == nil && effectiveGitMode != "bot" {
+			checkoutCtx = r.Context()
+		}
 
 		req.WorkDir = checkoutWorkDirOutsideOwnCheckout(r.Context(), taskRoot, authorizedWorkDir, d.repoCache.Lookup(req.WorkspaceID, req.URL))
 		if req.WorkDir != authorizedWorkDir {
@@ -847,20 +877,8 @@ func (d *Daemon) repoCheckoutHandler() http.HandlerFunc {
 			}
 		}
 
-		effectiveGitMode := d.workspaceAgentGitIdentityMode(req.WorkspaceID)
-		if effectiveGitMode == "host" && activeTask.AgentGitIdentityMode == "bot" {
-			// When the workspace settings cache has not refreshed yet, honor the
-			// claim-time mode from the server.
-			d.mu.Lock()
-			wsCached := d.workspaces[req.WorkspaceID]
-			hasCachedSettings := wsCached != nil && len(wsCached.settings) > 0
-			d.mu.Unlock()
-			if !hasCachedSettings {
-				effectiveGitMode = "bot"
-			}
-		}
-		if gitIdentity == nil && effectiveGitMode == "bot" && d.client != nil {
-			tokenResp, tokenErr := d.client.IssueGitHubRepoToken(r.Context(), req.WorkspaceID, req.URL)
+		if effectiveGitMode == "bot" && managedToken != nil {
+			tokenResp, tokenErr := managedToken.get(r.Context(), req.URL)
 			if tokenErr != nil {
 				d.logger.Warn("repo checkout: failed to resolve managed GitHub App token",
 					"workspace_id", req.WorkspaceID,
@@ -967,7 +985,7 @@ func (d *Daemon) repoCheckoutHandler() http.HandlerFunc {
 		if cache, ok := d.repoCache.(interface {
 			CreateWorktreeContext(context.Context, repocache.WorktreeParams) (*repocache.WorktreeResult, error)
 		}); ok {
-			result, err = cache.CreateWorktreeContext(r.Context(), params)
+			result, err = cache.CreateWorktreeContext(checkoutCtx, params)
 		} else {
 			result, err = d.repoCache.CreateWorktree(params)
 		}
@@ -984,7 +1002,7 @@ func (d *Daemon) repoCheckoutHandler() http.HandlerFunc {
 			}
 			if errors.Is(err, repocache.ErrCheckoutPathTaken) {
 				d.logger.Warn("repo checkout rejected", "reason", "path_taken", "url", req.URL, "error", err)
-				http.Error(w, err.Error(), http.StatusConflict)
+				http.Error(w, err.Error()+"; run the checkout from a different directory", http.StatusConflict)
 				return
 			}
 			if errors.Is(err, repocache.ErrInvalidSparsePath) {
