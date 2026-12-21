@@ -1458,6 +1458,7 @@ multica squad update <squad-id> --instructions "Route DB tasks to Alice and UI t
 multica squad member list <squad-id>
 multica squad member add <squad-id> --member-id <agent-or-member-id> --type agent --role "Owns frontend"
 multica squad member set-role <squad-id> --member-id <agent-or-member-id> --role "Owns backend and migrations"
+multica squad member set-session <squad-id> fresh --member-id <agent-id>
 multica squad member remove <squad-id> --member-id <agent-or-member-id>
 
 # Preview the squad context each agent member receives (requires squad manage permission)
@@ -1470,6 +1471,8 @@ multica squad activity <issue-id> action --reason "Delegated implementation to F
 # Archive a squad (transfers active issues, autopilots, and workflow steps to the former leader)
 multica squad delete <squad-id>
 ```
+
+Use `set-session` with `resume` (default) or `fresh` for an agent on issues assigned to this squad. Fresh runs skip the previous session and managed work directory. Include any required revision or report IDs in the delegation comment.
 
 Member type flags default to `agent`; pass `--type member` to `squad member add` / `remove`, or `--member-type member` to `squad member set-role`, for a human member.
 

@@ -54,12 +54,13 @@ type squadMemberSummary struct {
 }
 
 type SquadMemberResponse struct {
-	ID         string `json:"id"`
-	SquadID    string `json:"squad_id"`
-	MemberType string `json:"member_type"`
-	MemberID   string `json:"member_id"`
-	Role       string `json:"role"`
-	CreatedAt  string `json:"created_at"`
+	SessionPolicy string `json:"session_policy"`
+	ID            string `json:"id"`
+	SquadID       string `json:"squad_id"`
+	MemberType    string `json:"member_type"`
+	MemberID      string `json:"member_id"`
+	Role          string `json:"role"`
+	CreatedAt     string `json:"created_at"`
 }
 
 // ── Converters ──────────────────────────────────────────────────────────────
@@ -85,12 +86,13 @@ func (h *Handler) squadToResponse(s db.Squad) SquadResponse {
 
 func squadMemberToResponse(m db.SquadMember) SquadMemberResponse {
 	return SquadMemberResponse{
-		ID:         uuidToString(m.ID),
-		SquadID:    uuidToString(m.SquadID),
-		MemberType: m.MemberType,
-		MemberID:   uuidToString(m.MemberID),
-		Role:       m.Role,
-		CreatedAt:  timestampToString(m.CreatedAt),
+		SessionPolicy: m.SessionPolicy,
+		ID:            uuidToString(m.ID),
+		SquadID:       uuidToString(m.SquadID),
+		MemberType:    m.MemberType,
+		MemberID:      uuidToString(m.MemberID),
+		Role:          m.Role,
+		CreatedAt:     timestampToString(m.CreatedAt),
 	}
 }
 
@@ -1131,6 +1133,54 @@ func (h *Handler) UpdateSquadMemberRole(w http.ResponseWriter, r *http.Request) 
 		return
 	}
 
+	h.publish(protocol.EventSquadUpdated, workspaceID, "member", requestUserID(r), map[string]any{
+		"squad_id": uuidToString(squad.ID),
+	})
+	writeJSON(w, http.StatusOK, squadMemberToResponse(sm))
+}
+
+func (h *Handler) UpdateSquadMemberSessionPolicy(w http.ResponseWriter, r *http.Request) {
+	workspaceID := workspaceIDFromURL(r, "workspaceId")
+	member, ok := h.requireWorkspaceMember(w, r, workspaceID, "workspace not found")
+	if !ok {
+		return
+	}
+	squad, _, ok := h.loadSquadInWorkspace(w, r)
+	if !ok {
+		return
+	}
+	if !h.canManageSquad(r, member, squad) {
+		writeError(w, http.StatusForbidden, "insufficient permissions")
+		return
+	}
+
+	var req struct {
+		MemberID      string `json:"member_id"`
+		SessionPolicy string `json:"session_policy"`
+	}
+	if err := json.NewDecoder(r.Body).Decode(&req); err != nil {
+		writeError(w, http.StatusBadRequest, "invalid request body")
+		return
+	}
+	memberID, ok := parseUUIDOrBadRequest(w, req.MemberID, "member_id")
+	if !ok {
+		return
+	}
+	if req.SessionPolicy != "resume" && req.SessionPolicy != "fresh" {
+		writeError(w, http.StatusBadRequest, "session_policy must be resume or fresh")
+		return
+	}
+	sm, err := h.Queries.UpdateSquadMemberSessionPolicy(r.Context(), db.UpdateSquadMemberSessionPolicyParams{
+		SquadID: squad.ID, MemberID: memberID, SessionPolicy: req.SessionPolicy,
+	})
+	if errors.Is(err, pgx.ErrNoRows) {
+		writeError(w, http.StatusNotFound, "squad agent not found")
+		return
+	}
+	if err != nil {
+		writeError(w, http.StatusInternalServerError, "failed to update session policy")
+		return
+	}
 	h.publish(protocol.EventSquadUpdated, workspaceID, "member", requestUserID(r), map[string]any{
 		"squad_id": uuidToString(squad.ID),
 	})

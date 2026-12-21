@@ -131,6 +131,14 @@ func TestManageSquad_StrangerMemberForbidden(t *testing.T) {
 		t.Fatalf("UpdateSquad as stranger: expected 403, got %d: %s", w.Code, w.Body.String())
 	}
 
+	w = httptest.NewRecorder()
+	testHandler.UpdateSquadMemberSessionPolicy(w, squadScopeReq(strangerID, "PATCH", "/api/squads/members/session-policy", map[string]any{
+		"member_id": leaderID, "session_policy": "fresh",
+	}, map[string]string{"id": squad.ID}))
+	if w.Code != http.StatusForbidden {
+		t.Fatalf("change session policy as stranger: expected 403, got %d: %s", w.Code, w.Body.String())
+	}
+
 	// Stranger member: archive denied.
 	w = httptest.NewRecorder()
 	testHandler.DeleteSquad(w, squadScopeReq(strangerID, "DELETE", "/api/squads", nil,

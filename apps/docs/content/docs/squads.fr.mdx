@@ -58,6 +58,8 @@ La séquence ci-dessous ouvre **Platform Team** (chef : Engineer ; membres : Rev
 
 Lorsqu'un agent membre récupère une exécution sur une tâche assignée à son squad, un **Squad Member Brief** est ajouté à ses instructions : son rôle, les autres membres avec leur markdown de mention exact, les instructions du squad et la façon de passer la main selon le mode de collaboration du squad. Les personnes qui peuvent gérer le squad peuvent prévisualiser ce que reçoit chaque agent dans **Ce que reçoivent les membres**, sur la page de détail du squad.
 
+Pour les tâches attribuées au squad, ouvrez le menu de l’agent et choisissez **Session de l’agent**. **Reprendre la session** (par défaut) reprend la dernière session disponible pour cet agent et cette tâche. **Nouvelle session à chaque exécution** écarte la session et le répertoire de travail géré précédents. L’agent se concentre sur les demandes reçues et les éléments cités. Indiquez le SHA du commit et les identifiants des rapports dans le commentaire. L’accès à la tâche et au cache Git local est conservé.
+
 ## Mode de collaboration
 
 Le réglage **Collaboration** de la page de détail du squad décide qui choisit l'étape suivante quand un membre a terminé. Seules les personnes qui peuvent gérer le squad peuvent le modifier.
@@ -136,6 +138,7 @@ multica squad member add <squad-id> \
   --member-id <agent-or-member-id> \
   --type agent \
   --role "Responsable de l'implémentation frontend"
+multica squad member set-session <squad-id> fresh --member-id <agent-id>
 multica squad update <squad-id> --handoff-mode direct
 multica squad briefs <squad-id> --agent <agent-name-or-id>
 ```

@@ -3206,6 +3206,13 @@ export const EMPTY_SQUAD: Squad = {
   handoff_mode: "leader",
 };
 
+export const SquadMemberListSchema = z.array(SquadMemberPreviewSchema.extend({
+  id: z.string(),
+  squad_id: z.string(),
+  created_at: z.string(),
+  session_policy: z.enum(["resume", "fresh"]).catch("resume").default("resume"),
+}));
+
 // Squad member status — backs the Squad detail page's Members tab. status
 // is `string | null` (not the narrow `SquadMemberStatusValue` union) so a
 // new server-side status doesn't fail the parse; the UI defaults to a

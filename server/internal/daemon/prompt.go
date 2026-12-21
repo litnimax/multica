@@ -113,6 +113,9 @@ func buildParentIssueBlock(task Task) string {
 	if p.Identifier != "" {
 		name = p.Identifier
 	}
+	if task.focusedSquadComment() {
+		return "[Parent issue]\n" + name + " \"" + p.Title + "\" (" + p.Status + ")\n\n"
+	}
 	getCmd := "`multica issue get " + p.ID + " --compact --output json`"
 	scanCmd := "`multica issue comment list " + p.ID + " --roots-only --summary --compact --output json`"
 	if task.PriorSessionID != "" && !task.PriorSessionResumeUnavailable {
@@ -581,6 +584,13 @@ func buildQuickCreatePrompt(task Task) string {
 	return b.String()
 }
 
+// Limit history only when the delegation itself is available. Keep the
+// normal recovery path for missing triggers and platform wakeups.
+func (task Task) focusedSquadComment() bool {
+	return task.FreshSquadSession && task.WakeupID == "" && task.TriggerCommentID != "" &&
+		task.TriggerCommentContent != "" && !task.TriggerReplyOverride
+}
+
 // buildCommentPrompt constructs a prompt for comment-triggered tasks.
 // The triggering comment content is embedded directly so the agent cannot
 // miss it, even when stale output files exist in a reused workdir.
@@ -634,6 +644,9 @@ func buildCommentPromptWithOptions(task Task, provider string, opts promptOpts) 
 		focus := "Focus on the comment below; earlier comments are context:"
 		if len(task.CoalescedComments) > 0 || len(task.CoalescedCommentIDs) > 0 {
 			focus = "Focus on the comment below and the earlier comments this run also covers (listed after it); other comments are context:"
+		}
+		if task.focusedSquadComment() {
+			focus = "Address the requests delivered in this turn:"
 		}
 		if editedSinceResume {
 			fmt.Fprintf(&b, "[EDITED COMMENT] %s edited a comment after your previous run in this session started. %s\n\n", authorLabel, focus)
@@ -699,7 +712,9 @@ func buildCommentPromptWithOptions(task Task, provider string, opts promptOpts) 
 				}
 				fmt.Fprintf(&b, "\n%d comment(s) above marked EDITED changed after your previous run in this session started. Your session history may still contain earlier versions of them. %s%s\n", editedCoalesced, leadIn, editedCommentGuidance)
 			}
-			fmt.Fprintf(&b, "\nIf you need the surrounding discussion for any of them, fetch its thread with `multica issue comment list %s --thread <thread-id> --tail 30 --compact --output json` using the thread id shown above.\n\n", task.IssueID)
+			if !task.focusedSquadComment() {
+				fmt.Fprintf(&b, "\nIf you need the surrounding discussion for any of them, fetch its thread with `multica issue comment list %s --thread <thread-id> --tail 30 --compact --output json` using the thread id shown above.\n\n", task.IssueID)
+			}
 		} else if len(task.CoalescedCommentIDs) > 0 {
 			// MUL-5442: this fallback used to send the agent at `--recent 30`.
 			// That flag caps THREADS, not comments, and every returned thread
@@ -753,6 +768,42 @@ func buildCommentPromptWithOptions(task Task, provider string, opts promptOpts) 
 	if block := explicitSkillSelectionBlock(task, opts.chatSkillRefs, opts.skillDirectories); block != "" {
 		b.WriteString(block)
 	}
+	// When the trigger is an internal platform signal (e.g. delegated-failure
+	// recovery outbox row), route both thread reads and the reply --parent to
+	// the original discussion thread (or top-level when TriggerReplyParentID is
+	// empty) instead of nesting replies under the hidden signal row (MUL-10854).
+	replyParentID := task.TriggerCommentID
+	effectiveThreadID := task.TriggerThreadID
+	if task.TriggerReplyOverride {
+		replyParentID = task.TriggerReplyParentID
+		if replyParentID == "" {
+			effectiveThreadID = ""
+		}
+	}
+
+	if task.focusedSquadComment() {
+		fmt.Fprintf(&b, "Fresh squad session. Read `multica issue get %s --fields id,title,description,status,assignee_type,assignee_id --compact --output json`. Use only the comments supplied here and explicitly referenced material. For a referenced report, filter the thread output to its comment ID before reading it. Skip unrelated discussion and previous rounds. For a managed repository with a specified commit, use `multica repo checkout <url> --ref <full-sha>` and verify HEAD before reviewing.\n\n", task.IssueID)
+	} else {
+		writeCommentContext(&b, task, resumed, replyParentID, effectiveThreadID)
+	}
+	// Reply routing. When this run coalesced comments spanning MORE THAN ONE
+	// root thread, answer each thread in its own thread instead of dumping one
+	// merged comment (MUL-4348). Same-thread follow-ups collapse to a single
+	// group upstream, so they keep the ordinary single-parent path below and can
+	// never be split into duplicate replies.
+	if targets := commentReplyThreads(task); len(targets) >= 2 {
+		b.WriteString(execenv.BuildMultiThreadCommentReplyInstructions(task.IssueID, targets, taskIsSquadLeader(task)))
+	} else if len(targets) == 1 {
+		b.WriteString(execenv.BuildCommentReplyInstructions(provider, task.IssueID, targets[0].ParentID, taskIsSquadLeader(task)))
+	} else if task.TriggerReplyOverride && replyParentID == "" {
+		b.WriteString(execenv.BuildTopLevelCommentReplyInstructions(task.IssueID, taskIsSquadLeader(task)))
+	} else {
+		b.WriteString(execenv.BuildCommentReplyInstructions(provider, task.IssueID, replyParentID, taskIsSquadLeader(task)))
+	}
+	return b.String()
+}
+
+func writeCommentContext(b *strings.Builder, task Task, resumed bool, replyParentID, effectiveThreadID string) {
 	// Issue-reading pointer (MUL-7344). Same gate as the comment hint below —
 	// `resumed` is computed once for both, so one turn can never claim the
 	// session is warm enough to skip the issue read while treating it as cold
@@ -795,19 +846,6 @@ func buildCommentPromptWithOptions(task Task, provider string, opts promptOpts) 
 	// Whether the scan happens is never decided here — workflow step 2 owns
 	// that; these hints carry this turn's facts and exact commands. Final
 	// fallback (no trigger id, shouldn't happen here): plain read.
-	// When the trigger is an internal platform signal (e.g. delegated-failure
-	// recovery outbox row), route both thread reads and the reply --parent to
-	// the original discussion thread (or top-level when TriggerReplyParentID is
-	// empty) instead of nesting replies under the hidden signal row (MUL-10854).
-	replyParentID := task.TriggerCommentID
-	effectiveThreadID := task.TriggerThreadID
-	if task.TriggerReplyOverride {
-		replyParentID = task.TriggerReplyParentID
-		if replyParentID == "" {
-			effectiveThreadID = ""
-		}
-	}
-
 	var hint string
 	if replyParentID != "" {
 		if resumed {
@@ -827,23 +865,8 @@ func buildCommentPromptWithOptions(task Task, provider string, opts promptOpts) 
 	if hint != "" {
 		b.WriteString(hint)
 	} else {
-		fmt.Fprintf(&b, "Read the discussion: scan with `multica issue comment list %s --roots-only --summary --compact --output json`, then expand what matters with `--thread <thread-id> --tail 30 --compact`.\n\n", task.IssueID)
+		fmt.Fprintf(b, "Read the discussion: scan with `multica issue comment list %s --roots-only --summary --compact --output json`, then expand what matters with `--thread <thread-id> --tail 30 --compact`.\n\n", task.IssueID)
 	}
-	// Reply routing. When this run coalesced comments spanning MORE THAN ONE
-	// root thread, answer each thread in its own thread instead of dumping one
-	// merged comment (MUL-4348). Same-thread follow-ups collapse to a single
-	// group upstream, so they keep the ordinary single-parent path below and can
-	// never be split into duplicate replies.
-	if targets := commentReplyThreads(task); len(targets) >= 2 {
-		b.WriteString(execenv.BuildMultiThreadCommentReplyInstructions(task.IssueID, targets, taskIsSquadLeader(task)))
-	} else if len(targets) == 1 {
-		b.WriteString(execenv.BuildCommentReplyInstructions(provider, task.IssueID, targets[0].ParentID, taskIsSquadLeader(task)))
-	} else if task.TriggerReplyOverride && replyParentID == "" {
-		b.WriteString(execenv.BuildTopLevelCommentReplyInstructions(task.IssueID, taskIsSquadLeader(task)))
-	} else {
-		b.WriteString(execenv.BuildCommentReplyInstructions(provider, task.IssueID, replyParentID, taskIsSquadLeader(task)))
-	}
-	return b.String()
 }
 
 // commentReplyThreads groups this run's trigger + coalesced comments by their

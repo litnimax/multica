@@ -100,6 +100,26 @@ func newSquadUpdateTestCmd() *cobra.Command {
 	})
 }
 
+func TestRunSquadMemberSetSession(t *testing.T) {
+	var body map[string]string
+	squadTestServer(t, func(w http.ResponseWriter, r *http.Request) {
+		if r.Method != http.MethodPatch || r.URL.Path != "/api/squads/squad-1/members/session-policy" {
+			t.Errorf("unexpected request %s %s", r.Method, r.URL.Path)
+		}
+		if err := json.NewDecoder(r.Body).Decode(&body); err != nil {
+			t.Error(err)
+		}
+		_ = json.NewEncoder(w).Encode(body)
+	})
+	cmd := newSquadTestCmd("set-session", map[string]string{"member-id": "agent-1", "output": "json"})
+	if err := runSquadMemberSetSession(cmd, []string{"squad-1", "fresh"}); err != nil {
+		t.Fatal(err)
+	}
+	if len(body) != 2 || body["member_id"] != "agent-1" || body["session_policy"] != "fresh" {
+		t.Fatalf("unexpected patch: %#v", body)
+	}
+}
+
 func TestRunSquadUpdateSendsHandoffMode(t *testing.T) {
 	var gotMethod, gotPath string
 	var gotBody map[string]any

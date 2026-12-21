@@ -58,6 +58,8 @@ import { SquadDemo } from "@/components/demos/squad-demo";
 
 AI 代理成員在分配給本小隊的任務上領取執行時，Multica 會在它的指令後追加一段 **Squad Member Brief（小隊成員說明）**：它在小隊裡的角色、其他成員及可直接複製的 mention markdown、小隊指令，以及目前協作方式下怎麼交接。能管理小隊的人可以在小隊詳情頁的 **成員實際會收到什麼** 裡，按 AI 代理預覽實際注入的內容。
 
+對於指派給小隊的任務，可在代理的成員選單中選擇**工作階段設定**。預設的**繼續上次的工作階段**會恢復該代理在此任務中最近可用的工作階段。選擇**每次執行都開啟新的工作階段**後，代理會略過先前的工作階段與受管工作目錄，處理留言時只關注目前的請求和明確引用的資料。請在交接留言中列出提交 SHA 和報告 ID。代理仍可存取任務與本機 Git 快取。
+
 ## 協作方式
 
 小隊詳情頁的 **協作方式** 決定成員做完一步後由誰選下一步。只有能管理小隊的人可以修改。
@@ -136,6 +138,7 @@ multica squad member add <squad-id> \
  --member-id <agent-or-member-id> \
  --type agent \
  --role "負責前端實現"
+multica squad member set-session <squad-id> fresh --member-id <agent-id>
 multica squad update <squad-id> --handoff-mode direct
 multica squad briefs <squad-id> --agent <agent-name-or-id>
 ```

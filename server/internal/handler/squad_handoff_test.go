@@ -338,6 +338,71 @@ func TestClaim_SquadMemberTaskGetsMemberBrief(t *testing.T) {
 	}
 }
 
+func TestClaim_SquadMemberSessionPolicy(t *testing.T) {
+	if testHandler == nil || testPool == nil {
+		t.Skip("database not available")
+	}
+	for _, policy := range []string{"default", "fresh", "resume", "fresh rerun", "other squad"} {
+		t.Run(policy, func(t *testing.T) {
+			f := newSquadHandoffFixture(t, service.SquadHandoffModeLeader)
+			update := func(value string, want int) {
+				t.Helper()
+				w := httptest.NewRecorder()
+				testHandler.UpdateSquadMemberSessionPolicy(w, squadScopeReq("", http.MethodPatch, "/api/squads/"+f.squadID+"/members/session-policy", map[string]any{
+					"member_id": f.memberB, "session_policy": value,
+				}, map[string]string{"id": f.squadID}))
+				if w.Code != want {
+					t.Fatalf("set session policy: %d %s", w.Code, w.Body.String())
+				}
+				var member SquadMemberResponse
+				if want == http.StatusOK && (json.Unmarshal(w.Body.Bytes(), &member) != nil || member.SessionPolicy != value) {
+					t.Fatalf("incorrect session policy: %s", w.Body.String())
+				}
+			}
+			previous := dbfx.Task(t, f.memberB, testutil.Cols{
+				"runtime_id": f.runtimeB, "issue_id": f.issueID, "status": "completed",
+				"session_id": "previous", "work_dir": "/previous/workdir",
+			})
+			current := testutil.Cols{
+				"runtime_id": f.runtimeB, "issue_id": f.issueID, "status": "queued",
+				"originator_user_id": testUserID, "accountable_user_id": testUserID,
+			}
+			if policy == "fresh rerun" {
+				current["rerun_of_task_id"] = previous
+				current["force_fresh_session"] = true
+			}
+			want := dbfx.Task(t, f.memberB, current)
+			if policy != "default" {
+				update("fresh", http.StatusOK)
+				if policy == "resume" {
+					update("resume", http.StatusOK)
+				}
+			}
+			if policy == "other squad" {
+				other := dbfx.Squad(t, "Other squad", f.leaderID)
+				dbfx.SquadMember(t, other, "agent", f.memberB)
+				dbfx.Exec(t, "UPDATE issue SET assignee_id = $1 WHERE id = $2", other, f.issueID)
+			}
+			update("unknown", http.StatusBadRequest)
+			got, _, _, raw := claimAgentInstructionsForTest(t, f.runtimeB)
+			var result struct {
+				Task AgentTaskResponse `json:"task"`
+			}
+			if got != want || json.Unmarshal([]byte(raw), &result) != nil {
+				t.Fatalf("unexpected claim %s", raw)
+			}
+			task := result.Task
+			if policy == "fresh" || policy == "fresh rerun" {
+				if !task.FreshSquadSession || task.PriorSessionID != "" || task.PriorWorkDir != "" {
+					t.Fatal("fresh claim retained previous execution state")
+				}
+			} else if task.FreshSquadSession || task.PriorSessionID != "previous" || task.PriorWorkDir != "/previous/workdir" {
+				t.Fatal("resume claim lost previous execution state")
+			}
+		})
+	}
+}
+
 func TestUpdateSquadHandoffMode(t *testing.T) {
 	if testHandler == nil || testPool == nil {
 		t.Skip("database not available")

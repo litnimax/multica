@@ -300,6 +300,7 @@ import type {
   SquadMemberStatusListResponse,
   SquadBriefsResponse,
   SquadHandoffMode,
+  SquadSessionPolicy,
   BillingBalance,
   BillingTransactionsPage,
   BillingBatchesPage,
@@ -469,6 +470,7 @@ import {
   SearchIndexChangesSchema,
   SquadSchema,
   SquadListSchema,
+  SquadMemberListSchema,
   SquadMemberStatusListResponseSchema,
   SquadBriefsResponseSchema,
   EMPTY_SQUAD_BRIEFS,
@@ -6182,7 +6184,17 @@ export class ApiClient {
   }
 
   async listSquadMembers(squadId: string): Promise<SquadMember[]> {
-    return this.fetch(`/api/squads/${squadId}/members`);
+    const raw = await this.fetch<unknown>(`/api/squads/${squadId}/members`);
+    return parseWithFallback<SquadMember[]>(raw, SquadMemberListSchema, [], {
+      endpoint: "GET /api/squads/:id/members",
+    });
+  }
+
+  async updateSquadMemberSessionPolicy(squadId: string, memberId: string, policy: SquadSessionPolicy): Promise<void> {
+    await this.fetch(`/api/squads/${squadId}/members/session-policy`, {
+      method: "PATCH",
+      body: JSON.stringify({ member_id: memberId, session_policy: policy }),
+    });
   }
 
   async addSquadMember(squadId: string, data: { member_type: string; member_id: string; role?: string }): Promise<SquadMember> {

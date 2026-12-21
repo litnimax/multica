@@ -15,7 +15,7 @@ const addSquadMember = `-- name: AddSquadMember :one
 INSERT INTO squad_member (squad_id, member_type, member_id, role)
 SELECT $1, $2, $3, $4
 WHERE EXISTS (SELECT 1 FROM squad WHERE squad.id = $1 FOR KEY SHARE)
-RETURNING id, squad_id, member_type, member_id, role, created_at
+RETURNING id, squad_id, member_type, member_id, role, created_at, session_policy
 `
 
 type AddSquadMemberParams struct {
@@ -44,6 +44,7 @@ func (q *Queries) AddSquadMember(ctx context.Context, arg AddSquadMemberParams) 
 		&i.MemberID,
 		&i.Role,
 		&i.CreatedAt,
+		&i.SessionPolicy,
 	)
 	return i, err
 }
@@ -446,7 +447,7 @@ func (q *Queries) ListSquadMemberStatusRows(ctx context.Context, squadID pgtype.
 }
 
 const listSquadMembers = `-- name: ListSquadMembers :many
-SELECT id, squad_id, member_type, member_id, role, created_at FROM squad_member WHERE squad_id = $1 ORDER BY created_at ASC
+SELECT id, squad_id, member_type, member_id, role, created_at, session_policy FROM squad_member WHERE squad_id = $1 ORDER BY created_at ASC
 `
 
 func (q *Queries) ListSquadMembers(ctx context.Context, squadID pgtype.UUID) ([]SquadMember, error) {
@@ -465,6 +466,7 @@ func (q *Queries) ListSquadMembers(ctx context.Context, squadID pgtype.UUID) ([]
 			&i.MemberID,
 			&i.Role,
 			&i.CreatedAt,
+			&i.SessionPolicy,
 		); err != nil {
 			return nil, err
 		}
@@ -604,6 +606,29 @@ func (q *Queries) RemoveSquadMember(ctx context.Context, arg RemoveSquadMemberPa
 	return result.RowsAffected(), nil
 }
 
+const squadMemberStartsFresh = `-- name: SquadMemberStartsFresh :one
+SELECT EXISTS (
+    SELECT 1 FROM squad_member sm
+    JOIN squad s ON s.id = sm.squad_id
+    WHERE s.workspace_id = $1 AND s.id = $2 AND s.archived_at IS NULL
+      AND sm.member_type = 'agent' AND sm.member_id = $3
+      AND sm.session_policy = 'fresh'
+)
+`
+
+type SquadMemberStartsFreshParams struct {
+	WorkspaceID pgtype.UUID `json:"workspace_id"`
+	ID          pgtype.UUID `json:"id"`
+	MemberID    pgtype.UUID `json:"member_id"`
+}
+
+func (q *Queries) SquadMemberStartsFresh(ctx context.Context, arg SquadMemberStartsFreshParams) (bool, error) {
+	row := q.db.QueryRow(ctx, squadMemberStartsFresh, arg.WorkspaceID, arg.ID, arg.MemberID)
+	var exists bool
+	err := row.Scan(&exists)
+	return exists, err
+}
+
 const transferSquadAssignees = `-- name: TransferSquadAssignees :exec
 UPDATE issue SET assignee_type = 'agent', assignee_id = $2, revision = revision + 1, updated_at = now()
 WHERE assignee_type = 'squad' AND assignee_id = $1
@@ -699,7 +724,7 @@ func (q *Queries) UpdateSquad(ctx context.Context, arg UpdateSquadParams) (Squad
 const updateSquadMemberRole = `-- name: UpdateSquadMemberRole :one
 UPDATE squad_member SET role = $4
 WHERE squad_id = $1 AND member_type = $2 AND member_id = $3
-RETURNING id, squad_id, member_type, member_id, role, created_at
+RETURNING id, squad_id, member_type, member_id, role, created_at, session_policy
 `
 
 type UpdateSquadMemberRoleParams struct {
@@ -724,6 +749,34 @@ func (q *Queries) UpdateSquadMemberRole(ctx context.Context, arg UpdateSquadMemb
 		&i.MemberID,
 		&i.Role,
 		&i.CreatedAt,
+		&i.SessionPolicy,
+	)
+	return i, err
+}
+
+const updateSquadMemberSessionPolicy = `-- name: UpdateSquadMemberSessionPolicy :one
+UPDATE squad_member SET session_policy = $3
+WHERE squad_id = $1 AND member_type = 'agent' AND member_id = $2
+RETURNING id, squad_id, member_type, member_id, role, created_at, session_policy
+`
+
+type UpdateSquadMemberSessionPolicyParams struct {
+	SquadID       pgtype.UUID `json:"squad_id"`
+	MemberID      pgtype.UUID `json:"member_id"`
+	SessionPolicy string      `json:"session_policy"`
+}
+
+func (q *Queries) UpdateSquadMemberSessionPolicy(ctx context.Context, arg UpdateSquadMemberSessionPolicyParams) (SquadMember, error) {
+	row := q.db.QueryRow(ctx, updateSquadMemberSessionPolicy, arg.SquadID, arg.MemberID, arg.SessionPolicy)
+	var i SquadMember
+	err := row.Scan(
+		&i.ID,
+		&i.SquadID,
+		&i.MemberType,
+		&i.MemberID,
+		&i.Role,
+		&i.CreatedAt,
+		&i.SessionPolicy,
 	)
 	return i, err
 }

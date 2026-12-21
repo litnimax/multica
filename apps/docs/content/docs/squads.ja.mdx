@@ -58,6 +58,8 @@ import { SquadDemo } from "@/components/demos/squad-demo";
 
 エージェントメンバーが自分のスクワッドに割り当てられたタスクで実行を受け取ると、指示の末尾に **Squad Member Brief（スクワッドメンバー向けの説明）** が追加されます。スクワッド内での役割、ほかのメンバーとそのまま貼り付けられるメンション用の markdown、スクワッドの指示、そして現在の連携方法での引き継ぎ方です。スクワッドを管理できる人は、スクワッドの詳細ページの **メンバーが受け取る内容** で、エージェントごとに実際の内容をプレビューできます。
 
+スクワッドに割り当てた課題では、各エージェントのメニューで**セッション設定**を選べます。既定の**セッションを再開**は、その課題でエージェントが前回使ったセッションを利用できる場合に再開します。**実行ごとに新規セッションを開始**では、前のセッションと管理対象の作業ディレクトリを引き継ぎません。コメントで依頼する際は、今回の依頼と明示した資料に集中できるよう、コミット SHA とレポート ID を記載してください。課題とローカル Git キャッシュへのアクセスは維持されます。
+
 ## 連携方法
 
 スクワッドの詳細ページの **連携方法** で、メンバーが 1 ステップを終えたあとに誰が次を決めるかを選びます。変更できるのはスクワッドを管理できる人だけです。
@@ -136,6 +138,7 @@ multica squad member add <squad-id> \
   --member-id <agent-or-member-id> \
   --type agent \
   --role "フロントエンド実装を担当"
+multica squad member set-session <squad-id> fresh --member-id <agent-id>
 multica squad update <squad-id> --handoff-mode direct
 multica squad briefs <squad-id> --agent <agent-name-or-id>
 ```

@@ -58,6 +58,8 @@ Em cada execução do líder do squad, três blocos são anexados às instruçõ
 
 Quando um membro agente assume uma execução em uma tarefa atribuída ao seu squad, um **Briefing de Membro do Squad** é anexado às suas instruções: seu papel, os demais membros com o markdown exato de menção, as instruções do squad e como passar o trabalho conforme o modo de colaboração do squad. Quem pode gerenciar o squad consegue visualizar o que cada agente recebe em **O que os membros recebem** na página de detalhes do squad.
 
+Nas tarefas atribuídas ao squad, abra o menu do agente e escolha **Sessão do agente**. **Retomar sessão** (padrão) continua a última sessão disponível do agente nessa tarefa. **Nova sessão a cada execução** dispensa a sessão e o diretório de trabalho gerenciado anteriores. O agente se concentra nos pedidos atuais e nos materiais citados. Inclua o SHA do commit e os IDs dos relatórios no comentário. O acesso à tarefa e ao cache Git local é preservado.
+
 ## Modo de colaboração [#collaboration-mode]
 
 A configuração **Colaboração** na página de detalhes do squad define quem escolhe o próximo passo quando um membro termina. Apenas quem pode gerenciar o squad pode alterá-la.
@@ -136,6 +138,7 @@ multica squad member add <squad-id> \
   --member-id <agent-or-member-id> \
   --type agent \
   --role "Owns frontend implementation"
+multica squad member set-session <squad-id> fresh --member-id <agent-id>
 multica squad update <squad-id> --handoff-mode direct
 multica squad briefs <squad-id> --agent <agent-name-or-id>
 ```

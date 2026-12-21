@@ -2561,3 +2561,23 @@ func TestPromptPointsSubIssueRunsAtTheirParent(t *testing.T) {
 		}
 	}
 }
+
+func TestFreshSquadCommentLimitsHistory(t *testing.T) {
+	task := Task{
+		IssueID: "issue", TriggerCommentID: "request", TriggerCommentContent: "Review commit 123",
+		FreshSquadSession: true, CoalescedComments: []CoalescedCommentData{{ID: "second", ThreadID: "request", Content: "Check tests too"}},
+	}
+	prompt := buildCommentPrompt(task, "codex")
+	for _, part := range []string{"Review commit 123", "Check tests too", "--parent request", "Fresh squad session"} {
+		if !strings.Contains(prompt, part) {
+			t.Fatalf("missing %q in %s", part, prompt)
+		}
+	}
+	if strings.Contains(prompt, "--roots-only") || strings.Contains(prompt, "--tail 30") {
+		t.Fatalf("fresh delegation requested previous discussion: %s", prompt)
+	}
+	task.TriggerCommentContent = ""
+	if !strings.Contains(buildCommentPrompt(task, "codex"), "--thread") {
+		t.Fatal("missing trigger must retain the recovery read")
+	}
+}

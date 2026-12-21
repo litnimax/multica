@@ -58,6 +58,8 @@ On each squad-leader run, three blocks are appended to the leader's instructions
 
 When an agent member claims a run on an issue assigned to its squad, a **Squad Member Brief** is appended to its instructions: its role, the other members with their exact mention markdown, the squad instructions, and how to hand off under the squad's collaboration mode. People who can manage the squad can preview what each agent receives under **What members receive** on the squad detail page.
 
+On issues assigned to the squad, open an agent’s member menu to choose a **Session policy**. **Resume session** (default) continues the last available session for this agent and issue. **Start fresh each run** skips the previous session and managed work directory. A fresh comment run focuses on the current requests and explicitly referenced material. Include the commit SHA and report IDs in the handoff. Access to the issue and the local Git cache is preserved.
+
 ## Collaboration mode
 
 The **Collaboration** setting on the squad detail page decides who picks the next step after a member finishes. Only people who can manage the squad can change it.
@@ -136,6 +138,7 @@ multica squad member add <squad-id> \
   --member-id <agent-or-member-id> \
   --type agent \
   --role "Owns frontend implementation"
+multica squad member set-session <squad-id> fresh --member-id <agent-id>
 multica squad update <squad-id> --handoff-mode direct
 multica squad briefs <squad-id> --agent <agent-name-or-id>
 ```
